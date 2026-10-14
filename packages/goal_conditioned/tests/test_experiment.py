@@ -234,7 +234,7 @@ def test_a_closure_at_exactly_the_horizon_counts(tmp_path):
 
     (short,) = evaluate(base, [problem], plan=Plan(horizon=closing - 1))
     assert not short.measures.success
-    assert short.measures.steps == closing - 1, "T is clamped to the horizon"
+    assert short.measures.steps == closing - 1, "T stops at the horizon"
     assert short.status == "steps"
 
 

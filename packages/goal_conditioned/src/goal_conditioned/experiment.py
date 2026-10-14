@@ -25,11 +25,10 @@ touches. ``evaluate_final=False`` skips this, for runs that only need the
 relabelling counts.
 
 A run at budget H stops at T = min(H, first t with s_t closed), and a
-closure at t = H counts as success. The library's rollout checks the step
-limit before the agent sees the state, so a limit of H would cut off a
-closure at exactly H. Episodes therefore run with a step limit of H + 1,
-and the records clamp T to H. Every episode records T, so the budget curve
-J_S(H') for H' <= H is the share of tasks with ``solved`` and T <= H'.
+closure at t = H counts as success: the library's step limit counts
+actions, and the agent still observes the state its last step reached.
+Every episode records T, so the budget curve J_S(H') for H' <= H is the
+share of tasks with ``solved`` and T <= H'.
 
 Files written under the output directory:
 
@@ -197,7 +196,7 @@ def random_base(seed: int) -> Explore:
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """How one episode ended, with T clamped to the horizon.
+    """How one episode ended.
 
     ``status`` is the agent's status, or the truncation when a budget cut
     the episode off. ``seconds`` runs from the first to the last agent
@@ -236,8 +235,7 @@ class EpisodeLog:
     episodes reported there, whatever the executor.
     """
 
-    def __init__(self, horizon: int) -> None:
-        self.horizon = horizon
+    def __init__(self) -> None:
         self._clocks: dict[tuple[str, int], _Clocked] = {}
         self._outcomes: list[Outcome] = []
 
@@ -264,9 +262,7 @@ class EpisodeLog:
                 problem=key[0],
                 trajectory=key[1],
                 status=status,
-                measures=dataclasses.replace(
-                    measures, steps=min(measures.steps, self.horizon)
-                ),
+                measures=measures,
                 seconds=seconds,
             )
         )
@@ -338,11 +334,11 @@ def evaluate(
 
     if not problems:
         return ()
-    log = EpisodeLog(plan.horizon)
+    log = EpisodeLog()
     run_experiment(
         FrozenAgent(build, log=log),
         problems,
-        horizon=plan.horizon + 1,
+        horizon=plan.horizon,
         total_steps=0,
         timeout_seconds=plan.timeout_seconds,
         executor=executor,
@@ -426,7 +422,7 @@ def run_arm(
     _write_json(output / "split.json", split.to_json())
     (output / "training.jsonl").write_text("", encoding="utf-8")
 
-    log = EpisodeLog(plan.horizon)
+    log = EpisodeLog()
     agent = AggregationAgent(
         recipe,
         log=log,
@@ -447,7 +443,7 @@ def run_arm(
         run_experiment(
             agent,
             split.train,
-            horizon=plan.horizon + 1,
+            horizon=plan.horizon,
             total_steps=0,
             episodes_per_problem=plan.episodes_per_problem,
             timeout_seconds=plan.timeout_seconds,

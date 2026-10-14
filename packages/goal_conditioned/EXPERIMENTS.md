@@ -25,7 +25,7 @@ They are as in Chapter 3 and `packages/imitation/README.md`. Here is what
 | Measure | Definition | Computed from |
 |---|---|---|
 | success | `solved` of the run, 1{s_T : ω} | `evaluation.jsonl` |
-| search cost T | T = min(H, first t with s_t : ω). A closure at exactly H counts as a success; the harness runs with step limit H + 1 and clamps T to H | `T` |
+| search cost T | T = min(H, first t with s_t : ω). A closure at exactly H counts as a success: the library's step limit counts actions, and the agent observes the state its last step reached | `T` |
 | proof size \|s_T\| | rule applications of the closed tableau | `proof_size` |
 | directness J_D | \|s_T\| / T for a solved task. The mean over tasks is the mean of the ratios | derived |
 | regret W | T − \|s_T\| | derived |
