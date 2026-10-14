@@ -171,11 +171,11 @@ def success_curve(
 
     One run set determines the whole curve below its budget, because
     success is monotone in it: an attempt that closed after T transitions
-    succeeds under every budget strictly greater than T -- the budget check
-    precedes the call on which the agent observes closure, so a budget of
-    exactly T truncates instead -- and one that found no proof under
-    ``run_budget`` finds none under less. Asking about a budget beyond
-    ``run_budget`` is an error, not an extrapolation.
+    succeeds under every budget of at least T -- a budget counts actions,
+    and the agent still observes the state its last allowed action closed
+    -- and one that found no proof under ``run_budget`` finds none under
+    less. Asking about a budget beyond ``run_budget`` is an error, not an
+    extrapolation.
     """
 
     for budget in budgets:
@@ -187,7 +187,7 @@ def success_curve(
     if not attempts:
         return tuple(0.0 for _ in budgets)
     return tuple(
-        sum(1 for a in attempts if a.success and a.steps < budget) / len(attempts)
+        sum(1 for a in attempts if a.success and a.steps <= budget) / len(attempts)
         for budget in budgets
     )
 

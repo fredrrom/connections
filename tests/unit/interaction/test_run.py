@@ -203,13 +203,36 @@ def test_prover_step_limit_counts_transitions(tmp_path, monkeypatch):
     )
     run_result = run_problem(
         Problem(problem),
-        schedule=_single_entry_schedule(_no_action_strategy(), steps=0),
+        schedule=_single_entry_schedule(_first_strategy(), steps=0),
     )
     result = run_result.strategy_results[0]
 
     assert result.truncation is Truncation.STEPS
     assert result.steps == 0
     assert result.proof_size == 0
+
+
+def test_prover_step_limit_does_not_hide_an_agents_report(tmp_path, monkeypatch):
+    # A budget counts actions: an agent with nothing to do reports even
+    # when no steps are left, and its report decides the verdict.
+    monkeypatch.setattr(
+        run_module,
+        "matrix_from_file",
+        lambda *args, **kwargs: _non_theorem_matrix(),
+    )
+    problem = tmp_path / "non_theorem.p"
+    problem.write_text(
+        "fof(a1,axiom,p).\nfof(c,conjecture,q).\n",
+        encoding="utf-8",
+    )
+    run_result = run_problem(
+        Problem(problem),
+        schedule=_single_entry_schedule(_no_action_strategy(), steps=0),
+    )
+    result = run_result.strategy_results[0]
+
+    assert result.truncation is None
+    assert result.steps == 0
 
 
 def test_prover_run_requires_schedule(tmp_path, monkeypatch):

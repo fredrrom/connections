@@ -4,6 +4,19 @@
 
 Initial prover-loop release.
 
+### Fixed
+
+- A step budget counts actions, not percepts. The rollout checked the budget
+  before showing the agent its state, so a proof completed with the last
+  allowed step was reported as ResourceOut. The agent now sees every state it
+  reaches, and an episode is truncated only when the agent offers an action
+  the budget no longer allows; `success_curve` counts a closure at T under
+  every budget of at least T.
+- An undo that is not the newest re-validates what it leaves: connections
+  made after it are re-solved and removed when they no longer unify, and
+  factorizations whose source is gone or reopened are removed. Before, such
+  an undo could leave a closed root on a satisfiable matrix.
+
 ### Added
 
 - The `imitation` package: a Russell-and-Norvig learning agent over the

@@ -35,23 +35,20 @@ def rollout(
     The state is mutated in place, so several rollouts from one state need a
     copy each. The agent is called at every state it reaches, including a
     final one: closure is the agent's to observe and report, and the report
-    is believed. ``deadline`` is a ``time.monotonic()`` value checked between
-    steps at the same point as ``step_limit``, because the two fail the same
-    way -- a step that never returns is a supervisor's problem, not a budget's.
+    is believed. ``step_limit`` counts actions, not percepts: the agent sees
+    the state its last allowed action led to, so an episode that reaches a
+    proof with its last step ends with the agent's report, and it is
+    truncated only when the agent offers an action the budget no longer
+    allows, which is then not applied. ``deadline`` is a ``time.monotonic()``
+    value checked before each call to the agent, since that call is where
+    the time goes -- a step that never returns is a supervisor's problem,
+    not a budget's.
     """
 
     actions: list[Action] | None = [] if record else None
     steps = 0
 
     while True:
-        if step_limit is not None and steps >= step_limit:
-            return Rollout(
-                state=state,
-                status=None,
-                truncation=Truncation.STEPS,
-                actions=None if actions is None else tuple(actions),
-                steps=steps,
-            )
         if deadline is not None and time.monotonic() >= deadline:
             return Rollout(
                 state=state,
@@ -67,6 +64,14 @@ def rollout(
                 state=state,
                 status=agent.status,
                 truncation=None,
+                actions=None if actions is None else tuple(actions),
+                steps=steps,
+            )
+        if step_limit is not None and steps >= step_limit:
+            return Rollout(
+                state=state,
+                status=None,
+                truncation=Truncation.STEPS,
                 actions=None if actions is None else tuple(actions),
                 steps=steps,
             )

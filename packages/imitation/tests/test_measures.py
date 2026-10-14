@@ -71,21 +71,21 @@ def test_success_curve_matches_a_genuine_rerun_at_the_smaller_budget(
 
     curve = success_curve(
         [full],
-        [closing_steps, closing_steps + 1, 100],
+        [closing_steps - 1, closing_steps, 100],
         run_budget=100,
     )
-    assert curve == (0.0, 1.0, 1.0), "the curve turns just above the closing step"
+    assert curve == (0.0, 1.0, 1.0), "the curve turns at the closing step"
 
+    rerun_below = from_strategy_result(
+        _run_socrates(socrates_problem, steps=closing_steps - 1)
+    )
     rerun_exact = from_strategy_result(
         _run_socrates(socrates_problem, steps=closing_steps)
     )
-    rerun_above = from_strategy_result(
-        _run_socrates(socrates_problem, steps=closing_steps + 1)
+    assert not rerun_below.success, "the rerun agrees with the curve below T"
+    assert rerun_exact.success, (
+        "a budget of exactly T suffices: the agent observes the closure"
     )
-    assert not rerun_exact.success, (
-        "a budget of exactly T truncates before closure is observed"
-    )
-    assert rerun_above.success, "the rerun agrees with the curve above T"
 
 
 def test_success_curve_refuses_budgets_beyond_the_runs(socrates_problem):

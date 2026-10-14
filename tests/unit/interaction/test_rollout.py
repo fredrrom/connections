@@ -6,12 +6,15 @@ import time
 
 import pytest
 
-from connections.agent import Agent, AgentStatus
+from connections.agent import Agent, AgentStatus, OnlineDFSAgent
+from connections.environment.dynamics import Dynamics
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.interaction.records import Rollout
 from connections.interaction.truncation import Truncation
 from connections.interaction.rollout import rollout
+from connections.syntax.formula import Atom
+from connections.syntax.matrix import Clause, Literal, Matrix
 
 from tests.unit.interaction.test_run import _non_theorem_matrix
 
@@ -58,15 +61,51 @@ def test_the_status_is_the_agents_word_queried_once():
     assert result.status is AgentStatus.DFS_EXHAUSTED
 
 
-def test_exhausted_step_budget_stops_before_consulting_the_agent():
-    agent = _Scripted()
+def test_exhausted_step_budget_still_shows_the_agent_the_state():
+    # A step budget counts actions, not percepts: an agent with nothing
+    # to do at the last state reports, and its report stands.
+    agent = _Scripted(status=AgentStatus.CLOSED)
 
     result = rollout(_state(), agent, step_limit=0)
 
-    assert result.truncation is Truncation.STEPS
-    assert result.status is None, "budget stops never consult the agent"
+    assert result.truncation is None
+    assert result.status is AgentStatus.CLOSED
     assert result.steps == 0
-    assert agent.calls == 0
+    assert agent.calls == 1
+
+
+def test_an_action_past_the_step_budget_truncates_unapplied():
+    state = _state()
+    goal = state.tableau.root
+    first = Dynamics.apply_actions(state, goal).ordered()[0]
+    agent = _Scripted(actions=[first])
+
+    result = rollout(state, agent, step_limit=0)
+
+    assert result.truncation is Truncation.STEPS
+    assert result.status is None
+    assert result.steps == 0
+    assert result.actions == ()
+    assert state.tableau.root.applied_rule_application_id is None, (
+        "the action the budget did not allow was not applied"
+    )
+
+
+def test_a_proof_reached_with_the_last_allowed_step_counts():
+    # {p}, {-p}: a start and one extension close the tableau, so a budget
+    # of two steps is enough.
+    p = Literal(atom=Atom("p", ()), polarity=True)
+    state = State(
+        matrix=Matrix((Clause((p,)), Clause((Literal(atom=p.atom, polarity=False),)))),
+        tableau=Tableau(),
+    )
+    agent = OnlineDFSAgent(lambda _state, actions: actions[0])
+
+    result = rollout(state, agent, step_limit=2)
+
+    assert result.truncation is None
+    assert result.status is AgentStatus.CLOSED
+    assert result.steps == 2
 
 
 def test_expired_deadline_stops_before_consulting_the_agent():
@@ -79,7 +118,7 @@ def test_expired_deadline_stops_before_consulting_the_agent():
     assert agent.calls == 0
 
 
-def test_steps_and_deadline_are_checked_at_the_same_point():
+def test_an_expired_deadline_stops_before_the_step_budget_is_consulted():
     agent = _Scripted()
 
     result = rollout(
@@ -89,7 +128,8 @@ def test_steps_and_deadline_are_checked_at_the_same_point():
         deadline=time.monotonic() - 1.0,
     )
 
-    assert result.truncation is Truncation.STEPS
+    assert result.truncation is Truncation.TIME
+    assert agent.calls == 0
 
 
 def test_the_rollout_returns_the_state_it_acted_on():

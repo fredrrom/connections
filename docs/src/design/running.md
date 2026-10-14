@@ -28,7 +28,10 @@ formulation with an agent recipe; a schedule is a portfolio over both, first
 proof wins.
 
 Budgets inside connections are best effort: steps and seconds divide the
-schedule and are checked between rollout steps. connections imposes no
+schedule. A step budget counts actions, not percepts: the agent sees the state
+its last allowed action led to, so a proof completed with the last step is
+reported, and an episode is truncated only when the agent offers an action the
+budget no longer allows. Seconds are checked before each call to the agent. connections imposes no
 wall-clock alarm and no memory cap on itself. A hard guarantee that a problem
 ends needs a supervising process that can kill this one, and Timeout and
 MemoryOut are that supervisor's verdicts, never the prover's own. Threads do
