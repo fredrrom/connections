@@ -111,9 +111,10 @@ class State:
         remaining application made after one of them may have relied on such
         a binding without recording it, so each re-solves its connection and
         takes ownership of what it needs; one whose connection no longer
-        unifies is removed in turn. Applications made before every removed
-        one cannot have relied on their bindings, so a chronological undo
-        re-solves nothing.
+        unifies is removed in turn. Every application after the earliest
+        removed one is re-solved from the bindings of those made before it,
+        so applications made before every removed one never rely on a later
+        binding, and a chronological undo re-solves nothing.
 
         A factorization stays justified while its source exists and is
         closed and, in equality mode, while the two literals are still equal
@@ -153,15 +154,32 @@ class State:
     def _resolve_connections_after(self, earliest: int) -> int | None:
         """Re-solve the connections of applications made after ``earliest``,
         in the order they were made; return the first that no longer
-        unifies."""
+        unifies.
 
-        later = (app_id for app_id in self.tableau.rule_applications if app_id > earliest)
-        for app_id in sorted(later):
-            delta = self._connection_delta(self.tableau.rule_applications[app_id])
+        Their bindings are rolled back first, so each is solved against the
+        bindings of the applications made before it alone, as when it was
+        applied. Re-solving on top of the bindings they kept would let an
+        application connect through a binding a later one owns; a later
+        chronological undo of that one, which re-solves nothing, would then
+        leave the connection broken and its goal closed.
+        """
+
+        later = sorted(
+            app_id for app_id in self.tableau.rule_applications if app_id > earliest
+        )
+        self.constraints.rollback_owned_by(tuple(later))
+        for app_id in later:
+            app = self.tableau.rule_applications[app_id]
+            delta = self._connection_delta(app)
             if delta is None:
                 return app_id
-            if delta:
-                self.constraints.commit(delta, owner_app_id=app_id)
+            owned = ConstraintDelta(
+                term_bindings=delta.term_bindings,
+                prefix_equations=delta.prefix_equations,
+                free_variables=app.rule.constraint_delta.free_variables,
+            )
+            if owned:
+                self.constraints.commit(owned, owner_app_id=app_id)
         return None
 
     def _connection_delta(self, app: RuleApplication) -> ConstraintDelta | None:

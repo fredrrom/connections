@@ -102,11 +102,15 @@ in two steps:
 - **Re-solving connections.** Constraint deltas record only what an
   application introduced, so an application that used an earlier binding
   without introducing one of its own records no dependence on it. Only
-  applications made after a removed one can have used its bindings, so each of
-  them re-solves its connection under the remaining bindings, in the order the
-  applications were made, and takes ownership of any binding it needs. One
-  whose connection no longer unifies is removed. A chronological undo leaves no
-  later application and re-solves nothing.
+  applications made after a removed one can have used its bindings, so their
+  bindings are rolled back and each re-solves its connection, in the order the
+  applications were made, from the bindings of those made before it, taking
+  ownership of what it needs. One whose connection no longer unifies is
+  removed. Re-solving on top of the bindings they kept would not do: an
+  application could then connect through a binding a later one owns, and a
+  later chronological undo of that one would break the connection without
+  re-solving it. A chronological undo leaves no later application and
+  re-solves nothing.
 - **Re-validating factorizations.** A factorization is removed when its source
   has been removed or reopened, or, in equality mode, when its two literals are
   no longer equal under the substitution.

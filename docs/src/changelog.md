@@ -12,10 +12,13 @@ Initial prover-loop release.
   reaches, and an episode is truncated only when the agent offers an action
   the budget no longer allows; `success_curve` counts a closure at T under
   every budget of at least T.
-- An undo that is not the newest re-validates what it leaves: connections
-  made after it are re-solved and removed when they no longer unify, and
+- An undo that is not the newest re-validates what it leaves: the
+  connections made after it are re-solved in order, each from the bindings
+  of the applications before it, and removed when they no longer unify, and
   factorizations whose source is gone or reopened are removed. Before, such
-  an undo could leave a closed root on a satisfiable matrix.
+  an undo could leave a closed root on a satisfiable matrix. A differential
+  test checks every transition of random interaction sequences, out-of-order
+  undos included, against the state rebuilt from scratch.
 
 ### Added
 
