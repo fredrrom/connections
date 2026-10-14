@@ -1,0 +1,29 @@
+{
+  "arm": {
+    "agent": "pi_dfs",
+    "alpha": 0.0,
+    "critic": "proof",
+    "method": "PA"
+  },
+  "plan": {
+    "horizon": 100,
+    "max_rounds": 2
+  },
+  "settings": {
+    "alpha": 0.5,
+    "comp": 7,
+    "context": "matrix",
+    "critic": "proof",
+    "cut": true,
+    "holdout": 0.33,
+    "horizon": 100,
+    "max_rounds": 2,
+    "min_applications": 2,
+    "problems": "corpora/m2k",
+    "scut": false,
+    "seed": 0,
+    "start": "positive",
+    "subtableaux": "all",
+    "surface": "dfs"
+  }
+}

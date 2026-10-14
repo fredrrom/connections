@@ -1,0 +1,14 @@
+{
+  "holdout": [
+    "corpora/m2k/e.p",
+    "corpora/m2k/f.p"
+  ],
+  "holdout_fraction": 0.33,
+  "seed": 0,
+  "train": [
+    "corpora/m2k/a.p",
+    "corpora/m2k/b.p",
+    "corpora/m2k/c.p",
+    "corpora/m2k/d.p"
+  ]
+}
