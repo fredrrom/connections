@@ -408,3 +408,100 @@ def test_a_proof_step_undone_and_made_again_is_still_proof_producing():
     )
     counts = critic.scheme_counts[0]
     assert (counts.on_proof, counts.off_proof, counts.repeated) == (2, 1, 2)
+
+
+# Random all-actions runs: out-of-order undos, re-solved connections.
+
+
+def shared_variable_matrices() -> tuple[Matrix, ...]:
+    """Small matrices whose branches share variables through their start clause,
+    so an undo that is not the newest makes the environment re-solve and, at
+    times, remove connections on other branches."""
+
+    return (
+        detour_matrix(),
+        Matrix(
+            (
+                Clause((lit("p", "X"), lit("q", "X"))),
+                Clause((lit("p", "b", neg=True), lit("r"))),
+                Clause((lit("q", "b", neg=True),)),
+                Clause((lit("p", "a", neg=True),)),
+                Clause((lit("q", "a", neg=True), lit("s"))),
+                Clause((lit("r", neg=True),)),
+                Clause((lit("s", neg=True), lit("r"))),
+            )
+        ),
+        Matrix(
+            (
+                Clause((lit("p", "X"), lit("q", "X", "Y"), lit("r", "Y"))),
+                Clause((lit("p", "a", neg=True),)),
+                Clause((lit("p", "b", neg=True), lit("s"))),
+                Clause((lit("q", "a", "Z", neg=True), lit("t", "Z"))),
+                Clause((lit("q", "b", "c", neg=True),)),
+                Clause((lit("t", "c", neg=True),)),
+                Clause((lit("r", "c", neg=True),)),
+                Clause((lit("s", neg=True),)),
+            )
+        ),
+    )
+
+
+class _Taps(Agent):
+    def __init__(self, inner: Agent, critics: Sequence[object]) -> None:
+        super().__init__(inner.options)
+        self.inner = inner
+        self.critics = critics
+
+    def __call__(self, state: State) -> Action | None:
+        for critic in self.critics:
+            critic.observe(state, CONTEXT)  # type: ignore[attr-defined]
+        action = self.inner(state)
+        self.status = self.inner.status
+        return action
+
+
+def random_runs(seeds: range, steps: int = 60):
+    import random
+
+    for matrix in shared_variable_matrices():
+        for seed in seeds:
+            generator = random.Random(seed)
+            critics = (
+                HindsightCritic(all_actions()),
+                RunRelabellingCritic(all_actions(), scheme="corrective"),
+                RunRelabellingCritic(all_actions(), scheme="own-action"),
+            )
+            agent = AllActionsMarkovAgent(
+                lambda _state, actions: generator.choice(list(actions)), AgentOptions()
+            )
+            state = State(matrix=matrix, tableau=Tableau())
+            rollout(state, _Taps(agent, critics), step_limit=steps)
+            yield critics
+
+
+def test_random_runs_with_out_of_order_undos_relabel_without_failures():
+    undos = 0
+    for replay, corrective, own_action in random_runs(range(40)):
+        for critic in (replay, corrective, own_action):
+            assert not critic.failures, critic.failures
+        for counts in corrective.scheme_counts.values():
+            undos += counts.corrections
+    assert undos, "the runs exercised corrective undo labels"
+
+
+def test_corrective_labels_on_the_proof_agree_with_the_replay():
+    # The replay follows the reached proof in the order its steps were made;
+    # wherever the corrective scheme labels the same choicepoint of the same
+    # reached task, it must choose the same action.
+    compared = 0
+    for replay, corrective, _ in random_runs(range(40)):
+        replayed = {
+            (example.problem_path, choicepoint_key(example)): example.chosen_index
+            for example in replay.reached
+        }
+        for example in corrective.reached:
+            key = (example.problem_path, choicepoint_key(example))
+            if key in replayed:
+                compared += 1
+                assert example.chosen_index == replayed[key], key
+    assert compared, "some choicepoints were labelled by both"

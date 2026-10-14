@@ -66,7 +66,7 @@ from typing import Literal as TypingLiteral
 
 from connections.environment.actions import ApplyAction
 from connections.environment.dynamics import Dynamics
-from connections.environment.rules import Extension, Factorization, Reduction, Rule, Start
+from connections.environment.rules import RegularityMode, Extension, Factorization, Reduction, Rule, Start
 from connections.environment.state import State
 from connections.environment.tableau import RuleApplication, Tableau
 from connections.syntax.matrix import Clause, Literal, Matrix
@@ -144,6 +144,7 @@ def extract_task(
     min_applications: int = 1,
     start: StartMode = "positive",
     with_units: bool = False,
+    regularity: RegularityMode = "leancop",
 ) -> ExtractedTask | None:
     """The task the closed sub-tableau at ``goal_id`` proves, if it extracts.
 
@@ -152,9 +153,10 @@ def extract_task(
     mode of the agents that will replay the task: only ``"positive"`` flips
     a negative root literal. ``with_units`` extracts a sub-tableau that is
     not self-contained by adding unit clauses for the outside literals it
-    uses. ``None`` means the sub-tableau is open, too small, not
-    self-contained (without ``with_units``), non-classical, or did not
-    rebuild.
+    uses. ``regularity`` is the mode the source was searched under; the
+    rebuild admits only what that mode admits. ``None`` means the
+    sub-tableau is open, too small, not self-contained (without
+    ``with_units``), non-classical, or did not rebuild.
     """
 
     tableau = state.tableau
@@ -232,7 +234,9 @@ def extract_task(
         source_has_conjecture=False,
     )
 
-    closed = _rebuild(goal_id, applications, matrix, clause_index, unit_of, start)
+    closed = _rebuild(
+        goal_id, applications, matrix, clause_index, unit_of, start, regularity
+    )
     if closed is None:
         return None
     rebuilt, signature = closed
@@ -288,6 +292,7 @@ def _rebuild(
     clause_index: dict[int, int],
     unit_of: dict[int, int],
     start: StartMode,
+    regularity: RegularityMode,
 ) -> tuple[State, str] | None:
     rebuilt = State(matrix=matrix, tableau=Tableau())
     root = rebuilt.tableau.root
@@ -316,7 +321,9 @@ def _rebuild(
             return None
         target = rebuilt.tableau.goals[target_id]
         mode = rule.mode if isinstance(rule, Factorization) else "unify"
-        candidates = Dynamics.apply_actions(rebuilt, target, factorization=mode)
+        candidates = Dynamics.apply_actions(
+            rebuilt, target, factorization=mode, regularity=regularity
+        )
         unit = unit_of.get(application.rule_application_id)
         action = next(
             (

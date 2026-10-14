@@ -59,6 +59,7 @@ from imitation.critic import (
     ObservationContext,
     ProofCloningCritic,
     ProofReplayError,
+    proof_identities,
     replay_proof,
 )
 from imitation.performance import PerformanceRecipe
@@ -240,6 +241,7 @@ class HindsightCritic:
                 min_applications=self.min_applications,
                 start=self.recipe.options.start,
                 with_units=self.subtableaux == "with-units",
+                regularity=self.recipe.options.regularity,
             )
             if task is None:
                 continue
@@ -318,6 +320,9 @@ class HindsightCritic:
             )
         else:
             dropped = {_START} | _unit_steps(task)
+            # Named like commanded proofs, so the learner's proof weighting
+            # counts each reached proof once.
+            trajectory_id, proof_id = proof_identities(task.closed_state)
             label.examples = tuple(
                 Example(
                     problem_path=problem_path,
@@ -328,6 +333,8 @@ class HindsightCritic:
                     chosen_index=choice.chosen_index,
                     round_index=context.round_index,
                     behavior_name=context.behavior_name,
+                    trajectory_id=trajectory_id,
+                    proof_id=proof_id,
                 )
                 for choice in choices
                 if choice.proof_step_index not in dropped

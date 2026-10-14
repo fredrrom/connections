@@ -22,7 +22,7 @@ from imitation.critic import ObservationContext, ProofCloningCritic
 from imitation.learning.trainer import SupervisedLearner, TrainingConfig
 from imitation.model import GraphModelConfig
 from imitation.performance import PerformanceRecipe
-from imitation.records import Example, ReplayFailure, choicepoint_key, dedupe
+from imitation.records import weighted, Example, ReplayFailure, choicepoint_key
 
 from goal_conditioned import cli
 from goal_conditioned.experiment import (
@@ -115,42 +115,47 @@ def test_each_group_gets_its_share_whatever_its_size(tmp_path):
     reached = _as_reached(_examples(tmp_path, "via_r.p"))
     mixture = mix(commanded + reached, alpha=0.3)
 
-    assert mixture.weights is not None
-    assert mixture.commanded == len(dedupe(commanded))
-    assert mixture.reached == len(reached)
+    assert mixture.commanded == len(weighted(commanded))
+    assert mixture.reached == len(weighted(reached))
     shares = {True: 0.0, False: 0.0}
     for example, weight in zip(mixture.examples, mixture.weights, strict=True):
         shares[is_reached(example)] += weight
     assert shares[False] == pytest.approx(0.7)
     assert shares[True] == pytest.approx(0.3)
-    assert list(mixture.examples) == sorted(mixture.examples, key=choicepoint_key)
+    order = [(choicepoint_key(e), e.chosen_index) for e in mixture.examples]
+    assert order == sorted(order)
 
 
 def test_alpha_zero_or_no_reached_examples_is_proof_aggregations_set(tmp_path):
+    # Proof aggregation's training set is the shared learner's, weighted by
+    # proof; the mixture equals it up to the scale of the weights, which the
+    # trainer removes.
     commanded = _examples(tmp_path, "via_p.p") + _examples(tmp_path, "transitivity.p")
     reached = _as_reached(_examples(tmp_path, "via_r.p"))
-    pa = tuple(sorted(dedupe(commanded), key=choicepoint_key))
+    learner = SupervisedLearner()
+
+    def same_up_to_scale(mixture, pairs):
+        assert mixture.examples == tuple(example for example, _ in pairs)
+        scale = mixture.weights[0] / pairs[0][1]
+        assert mixture.weights == pytest.approx([w * scale for _, w in pairs])
 
     for feedback, alpha in ((commanded + reached, 0.0), (commanded, 0.5)):
-        mixture = mix(feedback, alpha=alpha)
-        assert mixture.examples == pa
-        assert mixture.weights is None
-
-    alone = mix(commanded + reached, alpha=1.0)
-    assert alone.examples == tuple(sorted(reached, key=choicepoint_key))
-    assert alone.weights is None
-    assert mix(reached, alpha=0.5).weights is None, "no commanded: reached alone"
+        same_up_to_scale(mix(feedback, alpha=alpha), learner.examples(commanded))
+    same_up_to_scale(mix(commanded + reached, alpha=1.0), learner.examples(reached))
+    same_up_to_scale(mix(reached, alpha=0.5), learner.examples(reached))
 
 
-def test_duplicates_count_once_and_a_shared_choicepoint_is_commanded(tmp_path):
+def test_duplicates_add_nothing_and_a_shared_pair_adds_its_weights(tmp_path):
     commanded = _examples(tmp_path, "transitivity.p")
     reached = _as_reached(_examples(tmp_path, "via_r.p"))
     shared = _as_reached(commanded[:1], source="other.p")
-    mixture = mix(commanded + commanded + reached + reached + shared, alpha=0.5)
+    twice = mix(commanded + commanded + reached + reached + shared, alpha=0.5)
+    once = mix(commanded + reached + shared, alpha=0.5)
 
-    assert mixture.commanded == len(dedupe(commanded))
-    assert mixture.reached == len(reached)
-    assert len(mixture.examples) == mixture.commanded + mixture.reached
+    assert twice.examples == once.examples
+    assert twice.weights == pytest.approx(once.weights)
+    assert sum(once.weights) == pytest.approx(1.0)
+    assert len(once.examples) <= once.commanded + once.reached
 
 
 def test_alpha_outside_the_unit_interval_is_refused():

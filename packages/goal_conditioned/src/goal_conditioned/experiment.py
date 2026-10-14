@@ -32,7 +32,8 @@ share of tasks with ``solved`` and T <= H'.
 
 Files written under the output directory:
 
-- ``config.json``: the arm, the plan and the run's settings;
+- ``config.json``: the arm, the plan, the run's settings, and its
+  provenance (commit, clean or not, machine);
 - ``split.json``: the split seed and the train and holdout problem lists;
 - ``training.jsonl``: one line per training episode, appended per round;
 - ``rounds.json``: per-round totals and wall times, rewritten per round,
@@ -73,6 +74,7 @@ from imitation.actor_learner import (
     first_action,
 )
 from imitation.critic import Critic
+from imitation.provenance import provenance
 from imitation.experiment import AttemptMeasures, from_rollout, run_experiment
 from imitation.performance import PerformanceRecipe
 from imitation.records import write_examples
@@ -421,6 +423,7 @@ def run_arm(
             "plan": dataclasses.asdict(plan),
             "surface_key": recipe.surface_key(),
             "settings": dict(settings or {}),
+            "provenance": provenance(),
         },
     )
     _write_json(output / "split.json", split.to_json())

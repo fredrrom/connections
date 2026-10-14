@@ -68,7 +68,7 @@ from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.syntax.matrix import Matrix
 
-from imitation.critic import ObservationContext, ProofCloningCritic
+from imitation.critic import ObservationContext, ProofCloningCritic, proof_identities
 from imitation.performance import PerformanceRecipe
 from imitation.records import Example, ReplayFailure
 from imitation.representation.schema import GraphInput
@@ -225,6 +225,7 @@ class RunRelabellingCritic:
         init=False, default_factory=WeakKeyDictionary, repr=False
     )
     _lock: threading.Lock = field(init=False, default_factory=threading.Lock, repr=False)
+    _relabellings: int = field(init=False, default=0, repr=False)
 
     def __post_init__(self) -> None:
         if self.scheme not in get_args(Scheme):
@@ -288,6 +289,7 @@ class RunRelabellingCritic:
                 context=self.context,
                 min_applications=self.min_applications,
                 start=self.recipe.options.start,
+                regularity=self.recipe.options.regularity,
             )
             if task is None:
                 continue
@@ -374,6 +376,13 @@ class RunRelabellingCritic:
             )
             label.tally = SchemeCounts()
         else:
+            # Every kept run is a trajectory of the reached proof, so the
+            # learner's proof weighting splits that proof's weight between
+            # the runs that reached it.
+            proof_trajectory, proof_id = proof_identities(task.closed_state)
+            with self._lock:
+                self._relabellings += 1
+                trajectory_id = f"{proof_trajectory}:run{self._relabellings}"
             label.examples = tuple(
                 Example(
                     problem_path=problem_path,
@@ -384,6 +393,8 @@ class RunRelabellingCritic:
                     chosen_index=chosen_index,
                     round_index=context.round_index,
                     behavior_name=context.behavior_name,
+                    trajectory_id=trajectory_id,
+                    proof_id=proof_id,
                 )
                 for model_input, chosen_index, step_index, proof_index in labelled
             )
@@ -708,7 +719,11 @@ class _KeptRun:
             return None
         options = self.recipe.options
         candidates = Dynamics.apply_actions(
-            self.state, goal, factorization=options.factorization, start=options.start
+            self.state,
+            goal,
+            factorization=options.factorization,
+            start=options.start,
+            regularity=options.regularity,
         )
         return next(
             (candidate for candidate in candidates.ordered() if _key(candidate) == key),

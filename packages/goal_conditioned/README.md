@@ -50,13 +50,19 @@ from the tasks it has not solved as well as from the ones it has.
   off the proof exist only there; on `dfs` and `id` they are counted as
   unexposed and skipped. `scheme_counts` tallies kept, on-proof, off-proof
   and skipped steps.
-- `mixing`: reached and commanded examples weighted `alpha` and `1 - alpha`
-  in the loss; `alpha = 0` trains exactly as proof aggregation does.
+- `mixing`: each group weighted by proof as `imitation`'s learner weights
+  all its feedback, then reached and commanded examples given total weight
+  `alpha` and `1 - alpha`; `alpha = 0` trains exactly as proof aggregation
+  does. Reached examples carry proof identities, so every reached proof
+  counts once, its weight split between the runs that reached it.
 - `experiment` and `cli`: `goal-conditioned-experiment`, proof aggregation
   with any of the critics (`--critic proof` is proof aggregation itself), a
   random holdout that no data-collecting run touches, and a final
   evaluation of the trained agent and of the leanCoP baseline on both
-  splits. Runs are reproducible from their arguments; use `--workers 1`,
+  splits. The option profile is `imitation`'s (`--settings` as for pycop,
+  `--regularity`); extraction rebuilds under the run's regularity mode.
+  Runs are reproducible from their arguments, and `config.json` records
+  the decoded profile, the commit and the machine; use `--workers 1`,
   since threads share the interpreter and truncate episodes at the guard
   time-out.
 - `report`: run directories to the thesis's Chapter 6 table rows and
