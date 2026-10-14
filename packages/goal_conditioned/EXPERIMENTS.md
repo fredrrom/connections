@@ -63,7 +63,7 @@ These settings follow Chapter 5 so that rows carry over.
 
 | Setting | Value | Flag |
 |---|---|---|
-| Option profile | cut, comp(7), positive start | `--cut --comp 7` (`--start positive` is the default) |
+| Option profile | cut, comp(7), positive start, lemma factorization | `--settings cut comp=7` (leanCoP settings as for pycop; `conj` would mark the conjecture and start from it) |
 | Budget | H = 1000 steps, 120-second wall-clock guard | `--horizon 1000 --timeout 120` |
 | Rounds | 5 | `--max-rounds 5` (default) |
 | Learner | width 64, 3 message rounds, Adam 1e-3, batch 64, patience 5, at most 100 epochs | `--hidden 64 --rounds 3 --lr 1e-3 --batch-size 64 --patience 5 --epochs 100` |
@@ -77,7 +77,7 @@ Shell setup used by the commands below:
 
 ```bash
 CLI="uv run --package goal-conditioned python -m goal_conditioned.cli"
-COMMON="--cut --comp 7 --horizon 1000 --timeout 120 --max-rounds 5 \
+COMMON="--settings cut comp=7 --horizon 1000 --timeout 120 --max-rounds 5 \
   --holdout 0.2 --seed 0 --hidden 64 --rounds 3 --lr 1e-3 --batch-size 64 \
   --patience 5 --epochs 100 --workers 1 -q"
 RUNS=~/runs/ch6                      # outside the repository
@@ -380,8 +380,10 @@ See the Transfer section for the protocol.
   $B --subtableaux outermost     --output $RUNS/m2k/gc-dfs-outermost
   $B --subtableaux with-units    --output $RUNS/m2k/gc-dfs-units
   $B --min-applications 4        --output $RUNS/m2k/gc-dfs-min4
-  $B --start conjecture          --output $RUNS/m2k/gc-dfs-conjecture
+  $B --settings conj             --output $RUNS/m2k/gc-dfs-conjecture
   ```
+  `--settings` appends, so the last arm runs leanCoP's `cut,comp(7),conj`:
+  the conjecture is marked in the matrix and the start is from it.
 - **Manifest.** One `[[runs]] dir = …` each. The variant is read from the
   config.
 

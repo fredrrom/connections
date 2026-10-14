@@ -23,14 +23,16 @@ worker and the default ``--torch-threads 1``: torch's parallel CPU kernels
 sum in an order that varies between runs, and the differences grow
 through training.
 
-A closure at exactly T = H counts as solved (``solved`` with ``T == H``),
-as in the thesis's T = min(H, first t with s_t : omega). This is one step
-more than ``imitation``'s ``success_curve``, which counts T < H'.
+The option profile is ``imitation``'s: leanCoP's ``--settings`` as pycop
+reads them (lemma factorization, as leanCoP), and ``--regularity``. A
+closure at exactly T = H counts as solved, as in the thesis's
+T = min(H, first t with s_t : omega).
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import importlib
 import inspect
 import logging
@@ -42,15 +44,14 @@ from typing import Any
 
 import torch
 
-from connections.agent import AgentOptions
-
 from imitation.cli import SURFACES, build_parser as imitation_parser, select_problems
 from imitation.critic import Critic, ProofCloningCritic
 from imitation.experiment import aggregate
 from imitation.learning.trainer import TrainingConfig
 from imitation.model import GraphModelConfig
 from imitation.performance import PerformanceRecipe
-from imitation.representation.preprocess import GraphPreprocessor
+from imitation.profile import profile_from_args
+from imitation.profile import recipe as profile_recipe
 
 from goal_conditioned.experiment import (
     Arm,
@@ -151,30 +152,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Skip the final evaluation; evaluation.jsonl is not written.",
     )
-    method.add_argument(
-        "--torch-threads",
-        type=int,
-        default=1,
-        help="Intra-op threads for torch. More than one makes training "
-        "differ between otherwise identical runs.",
-    )
-
-    profile = parser.add_argument_group("option profile")
-    profile.add_argument("--cut", action="store_true", help="leanCoP's cut.")
-    profile.add_argument("--scut", action="store_true", help="Start-clause cut.")
-    profile.add_argument(
-        "--comp",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Complete mode from depth N.",
-    )
-    profile.add_argument(
-        "--start",
-        choices=("positive", "conjecture"),
-        default="positive",
-        help="Start clauses.",
-    )
     return parser
 
 
@@ -257,14 +234,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     split = make_split(problems, holdout_fraction=args.holdout, seed=split_seed)
     print(f"corpus: {len(split.train)} training problems, {len(split.holdout)} held out")
 
-    options = AgentOptions(
-        cut=args.cut, scut=args.scut, comp=args.comp, start=args.start
-    )
-    recipe = PerformanceRecipe(
-        agent_class=SURFACES[args.surface],
-        options=options,
-        preprocess=GraphPreprocessor(start=args.start),
-    )
+    chosen = profile_from_args(args)
+    recipe = profile_recipe(SURFACES[args.surface], chosen)
     critic = build_critic(
         args.critic,
         recipe,
@@ -299,16 +270,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         alpha=alpha,
     )
     plan = Plan(
+        matrix=chosen.matrix,
         horizon=args.horizon,
         max_rounds=args.max_rounds,
         total_steps=args.total_steps,
         episodes_per_problem=args.episodes_per_problem,
         timeout_seconds=args.timeout,
     )
+    # The decoded profile goes beside the arguments, so a run's options can
+    # be read without knowing leanCoP's settings syntax.
     settings = {
         key: str(value) if isinstance(value, Path) else value
         for key, value in vars(args).items()
     }
+    settings.update(
+        {
+            "settings": list(chosen.settings),
+            "cut": chosen.options.cut,
+            "scut": chosen.options.scut,
+            "comp": chosen.options.comp,
+            "start": chosen.options.start,
+            "factorization": chosen.options.factorization,
+            "regularity": chosen.options.regularity,
+            "matrix": dataclasses.asdict(chosen.matrix),
+        }
+    )
     executor = None if args.workers <= 1 else ThreadPoolExecutor(args.workers)
     try:
         report = run_arm(

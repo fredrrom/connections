@@ -59,6 +59,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from connections.interaction.strategy import MatrixOptions
 from connections.agent import Agent, Chooser, OnlineIDAgent
 from connections.environment.actions import Action
 from connections.environment.state import State
@@ -111,10 +112,11 @@ class Arm:
 
 @dataclass(frozen=True, slots=True)
 class Plan:
-    """The budgets every arm shares.
+    """The budgets every arm shares, and the matrix it builds states with.
 
     ``total_steps`` optionally caps the steps summed over training episodes;
-    it is checked between rounds.
+    it is checked between rounds. ``matrix`` is the profile's half that the
+    agents do not carry: clausification, reordering, conjecture marking.
     """
 
     horizon: int
@@ -122,6 +124,7 @@ class Plan:
     total_steps: int | None = None
     episodes_per_problem: int = 1
     timeout_seconds: float | None = None
+    matrix: MatrixOptions = MatrixOptions()
 
     def __post_init__(self) -> None:
         if self.horizon < 1:
@@ -342,6 +345,7 @@ def evaluate(
         total_steps=0,
         timeout_seconds=plan.timeout_seconds,
         executor=executor,
+        matrix=plan.matrix,
     )
     return log.drain()
 
@@ -448,6 +452,7 @@ def run_arm(
             episodes_per_problem=plan.episodes_per_problem,
             timeout_seconds=plan.timeout_seconds,
             executor=executor,
+            matrix=plan.matrix,
         )
         seconds = time.perf_counter() - round_started
         outcomes = log.drain()
