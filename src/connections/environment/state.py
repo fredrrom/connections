@@ -4,8 +4,14 @@ from bisect import bisect_left
 from typing import TYPE_CHECKING
 
 from connections.syntax.matrix import Literal, SignedPredicateSymbol
-from connections.constraints import ConstraintStore
-from connections.environment.rules import Extension, Rule, Start
+from connections.constraints import ConstraintDelta, ConstraintStore
+from connections.environment.rules import (
+    Extension,
+    Factorization,
+    Reduction,
+    Rule,
+    Start,
+)
 from connections.environment.tableau import RuleApplication, Tableau, TableauNode
 
 if TYPE_CHECKING:
@@ -98,6 +104,37 @@ class State:
         return ()
 
     def undo_rule_application(self, rule_application_id: int) -> None:
+        """Remove an application with its subtree, then restore what the
+        remaining applications justify.
+
+        Removal rolls back the bindings the removed applications own. A
+        remaining application made after one of them may have relied on such
+        a binding without recording it, so each re-solves its connection and
+        takes ownership of what it needs; one whose connection no longer
+        unifies is removed in turn. Applications made before every removed
+        one cannot have relied on their bindings, so a chronological undo
+        re-solves nothing.
+
+        A factorization stays justified while its source exists and is
+        closed and, in equality mode, while the two literals are still equal
+        under the substitution; one that is not is removed. Removals repeat
+        until every remaining application is justified. Since a
+        factorization is applied only from a closed source and removed once
+        that source reopens, factorization dependencies stay acyclic.
+        """
+        earliest = self._remove_rule_application(rule_application_id)
+        while True:
+            unjustified = self._resolve_connections_after(earliest)
+            if unjustified is None:
+                unjustified = self._unjustified_factorization()
+            if unjustified is None:
+                return
+            earliest = min(earliest, self._remove_rule_application(unjustified))
+
+    def _remove_rule_application(self, rule_application_id: int) -> int:
+        """Remove an application with its subtree; return the smallest
+        removed application id."""
+
         rule_application = self.tableau.rule_applications[rule_application_id]
         removed_goal_ids, removed_apps = self.tableau.remove_rule_application_subtree(
             rule_application_id
@@ -111,6 +148,91 @@ class State:
         ]
         self._insert_open_leaf(rule_application.parent_goal_id)
         self._refresh_after_closedness_change(rule_application.parent_goal_id)
+        return min(app.rule_application_id for app in removed_apps)
+
+    def _resolve_connections_after(self, earliest: int) -> int | None:
+        """Re-solve the connections of applications made after ``earliest``,
+        in the order they were made; return the first that no longer
+        unifies."""
+
+        later = (app_id for app_id in self.tableau.rule_applications if app_id > earliest)
+        for app_id in sorted(later):
+            delta = self._connection_delta(self.tableau.rule_applications[app_id])
+            if delta is None:
+                return app_id
+            if delta:
+                self.constraints.commit(delta, owner_app_id=app_id)
+        return None
+
+    def _connection_delta(self, app: RuleApplication) -> ConstraintDelta | None:
+        """What the application's connection still needs from the current
+        substitution: empty if it holds, None if it cannot."""
+
+        rule = app.rule
+        if isinstance(rule, Extension):
+            older = self.literal_context_at(app.parent_goal_id)
+            newer = (rule.clause.literal(rule.lit_idx), rule.instance_id)
+        elif isinstance(rule, Reduction) or (
+            isinstance(rule, Factorization) and rule.mode == "unify"
+        ):
+            older = self.literal_context_at(rule.source_goal_id)
+            newer = self.literal_context_at(app.parent_goal_id)
+        else:
+            return ConstraintDelta()
+        if older is None or newer is None:
+            return None
+        older_literal, older_instance = older
+        newer_literal, newer_instance = newer
+        if (
+            self.matrix.logic == "classical"
+            and older_literal.is_ground
+            and newer_literal.is_ground
+        ):
+            return ConstraintDelta()
+        return self.constraints.delta_for_literals(
+            older=older_literal,
+            older_instance=older_instance,
+            newer=newer_literal,
+            newer_instance=newer_instance,
+            logic=self.matrix.logic,
+            domain=self.matrix.domain,
+        )
+
+    def _unjustified_factorization(self) -> int | None:
+        for app_id in sorted(self.tableau.rule_applications):
+            app = self.tableau.rule_applications[app_id]
+            if isinstance(app.rule, Factorization) and not self._factorization_holds(
+                app.parent_goal_id, app.rule
+            ):
+                return app_id
+        return None
+
+    def _factorization_holds(self, goal_id: int, rule: Factorization) -> bool:
+        source = self.tableau.goals.get(rule.source_goal_id)
+        if source is None or not source.closed:
+            return False
+        if rule.mode != "equal":
+            return True
+        target_context = self.literal_context_at(goal_id)
+        source_context = self.literal_context_at(rule.source_goal_id)
+        if target_context is None or source_context is None:
+            return False
+        target_literal, target_instance = target_context
+        source_literal, source_instance = source_context
+        if (
+            self.matrix.logic == "classical"
+            and source_literal.is_ground
+            and target_literal.is_ground
+        ):
+            return source_literal.atom == target_literal.atom
+        return self.constraints.satisfied_literals(
+            source_literal,
+            left_instance=source_instance,
+            right=target_literal,
+            right_instance=target_instance,
+            logic=self.matrix.logic,
+            domain=self.matrix.domain,
+        )
 
     def _refresh_after_closedness_change(self, goal_id: int) -> tuple[int, ...]:
         reopened, refreshed_apps = self.tableau.propagate_closedness_from(goal_id)

@@ -8,6 +8,16 @@ from connections.constraints import ConstraintDelta
 
 FactorizationMode: TypeAlias = Literal["equal", "unify"]
 
+# How regularity, no literal occurring twice on a branch, is enforced.
+# "leancop": as leanCoP does, when a goal is acted on, the goal and its open
+#   siblings must differ from the literals on its active path under the
+#   current substitution; nothing is rechecked when later bindings arrive.
+# "path": as in Otten's connection calculus, the goal literals on every branch
+#   stay pairwise distinct under every later substitution.
+# "branch": as in Letz and Stenz, every literal on every branch stays
+#   distinct, the connected literal of each extension included.
+RegularityMode: TypeAlias = Literal["leancop", "path", "branch"]
+
 
 @dataclass(frozen=True, slots=True)
 class Start:
@@ -47,6 +57,7 @@ __all__ = [
     "Factorization",
     "FactorizationMode",
     "Reduction",
+    "RegularityMode",
     "Rule",
     "Start",
 ]

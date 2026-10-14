@@ -31,6 +31,7 @@ class MarkovAgent(Agent):
                 goal,
                 factorization=self.options.factorization,
                 start=self.options.start,
+                regularity=self.options.regularity,
             ).ordered()
             if actions:
                 self.status = AgentStatus.SEARCHING

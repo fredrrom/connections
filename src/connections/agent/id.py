@@ -43,6 +43,7 @@ class OnlineIDAgent(OnlineDFSAgent):
             state.tableau.goals[goal_id],
             factorization=self.options.factorization,
             start=self.options.start,
+            regularity=self.options.regularity,
             depth_limit=self.depth_limit,
         )
         if not actions.path_limit_hits:

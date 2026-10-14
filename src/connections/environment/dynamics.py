@@ -11,6 +11,7 @@ from connections.environment.rules import (
     Factorization,
     FactorizationMode,
     Reduction,
+    RegularityMode,
     Rule,
     Start,
 )
@@ -20,6 +21,9 @@ from connections.environment.tableau import TableauNode
 from connections.trace_logging import trace, trace_logger
 
 RuleT = TypeVar("RuleT", bound=Rule)
+
+# Owns the bindings of a candidate while regularity checks try it out.
+_TENTATIVE_OWNER = -1
 
 
 def start_clause_ids(matrix: Matrix, start: str) -> tuple[int, ...]:
@@ -38,6 +42,7 @@ class Dynamics:
         factorization: FactorizationMode = "unify",
         start: str = "positive",
         depth_limit: int | None = None,
+        regularity: RegularityMode = "leancop",
     ) -> ApplyActions:
         """The admissible actions at a goal; a query with options.
 
@@ -45,8 +50,29 @@ class Dynamics:
         ``factorization``: at the limit, extension candidates whose clause is
         not ground are withheld, and the withheld ones whose terms unify are
         reported in ``path_limit_hits`` at their positions in the candidate
-        order.
+        order. ``regularity`` selects how regularity is enforced; the modes
+        are described at ``RegularityMode``.
         """
+        actions = Dynamics._leancop_actions(
+            state,
+            goal,
+            factorization=factorization,
+            start=start,
+            depth_limit=depth_limit,
+        )
+        if regularity == "leancop":
+            return actions
+        return Dynamics._keep_regular(state, goal, actions, regularity)
+
+    @staticmethod
+    def _leancop_actions(
+        state: State,
+        goal: TableauNode,
+        *,
+        factorization: FactorizationMode,
+        start: str,
+        depth_limit: int | None,
+    ) -> ApplyActions:
         if goal.closed:
             return ApplyActions()
         regularity_violation = Dynamics.regularity_violation(state, goal)
@@ -80,6 +106,182 @@ class Dynamics:
             ),
             extension=extension,
             path_limit_hits=path_limit_hits,
+        )
+
+    @staticmethod
+    def _keep_regular(
+        state: State,
+        goal: TableauNode,
+        actions: ApplyActions,
+        mode: RegularityMode,
+    ) -> ApplyActions:
+        """The actions whose application leaves no new repeated literal.
+
+        The tableau is assumed regular in ``mode`` already, so a candidate is
+        rejected only for a repetition it creates: a literal it adds that
+        equals one above it on its branch, or an existing pair of literals
+        on a branch that its bindings make equal.
+        """
+        pairs = Dynamics._branch_pairs(state, mode)
+
+        def regular(action: ApplyAction) -> bool:
+            return Dynamics._stays_regular(state, goal, action.rule, mode, pairs)
+
+        kept = [regular(action) for action in actions.extension]
+        # Path-limit hits sit at positions in the extension list.
+        kept_before = [0]
+        for flag in kept:
+            kept_before.append(kept_before[-1] + flag)
+        return ApplyActions(
+            start=tuple(action for action in actions.start if regular(action)),
+            factorization=tuple(
+                action for action in actions.factorization if regular(action)
+            ),
+            reduction=tuple(action for action in actions.reduction if regular(action)),
+            extension=tuple(
+                action for action, flag in zip(actions.extension, kept) if flag
+            ),
+            path_limit_hits=tuple(
+                kept_before[min(position, len(kept))]
+                for position in actions.path_limit_hits
+            ),
+        )
+
+    @staticmethod
+    def _stays_regular(
+        state: State,
+        goal: TableauNode,
+        rule: Rule,
+        mode: RegularityMode,
+        pairs: tuple[tuple[Literal, int | None, int], ...],
+    ) -> bool:
+        added = Dynamics._added_branch_literals(state, goal, rule, mode)
+        delta = rule.constraint_delta
+        binds = bool(delta.term_bindings or delta.prefix_equations)
+        if not added and not binds:
+            return True
+        state.constraints.commit(delta, owner_app_id=_TENTATIVE_OWNER)
+        try:
+            for literal, instance, ancestor_ids in added:
+                if any(
+                    Dynamics._equal_to_goal(state, literal, instance, ancestor_id)
+                    for ancestor_id in ancestor_ids
+                ):
+                    return False
+            repeated = (
+                [
+                    pair
+                    for pair in pairs
+                    if Dynamics._equal_to_goal(state, pair[0], pair[1], pair[2])
+                ]
+                if binds
+                else []
+            )
+        finally:
+            state.constraints.rollback_owned_by((_TENTATIVE_OWNER,))
+        # A pair that already repeated is not this rule's doing.
+        return all(
+            Dynamics._equal_to_goal(state, literal, instance, ancestor_id)
+            for literal, instance, ancestor_id in repeated
+        )
+
+    @staticmethod
+    def _added_branch_literals(
+        state: State, goal: TableauNode, rule: Rule, mode: RegularityMode
+    ) -> list[tuple[Literal, int | None, tuple[int, ...]]]:
+        """The literals a rule adds below a goal, each with its ancestors of
+        the same sign and predicate. Only an extension adds literals with
+        ancestors: a start adds them below the root, a reduction or a
+        factorization adds none. The connected literal counts in "branch"
+        mode."""
+
+        if not isinstance(rule, Extension):
+            return []
+        added = []
+        for index in range(rule.clause.literal_count):
+            if index == rule.lit_idx and mode != "branch":
+                continue
+            literal = rule.clause.literal(index)
+            ancestor_ids = Dynamics._same_literal_ancestors(
+                state, goal.goal_id, literal, include_goal=True
+            )
+            if ancestor_ids:
+                added.append((literal, rule.instance_id, ancestor_ids))
+        return added
+
+    @staticmethod
+    def _branch_pairs(
+        state: State, mode: RegularityMode
+    ) -> tuple[tuple[Literal, int | None, int], ...]:
+        """Literal and ancestor-goal pairs on the branches of the tableau that
+        a binding could make equal: same sign and predicate, not both ground.
+        In "branch" mode the connected literals of extensions are included."""
+
+        classical = state.matrix.logic == "classical"
+        pairs: list[tuple[Literal, int | None, int]] = []
+
+        def add(literal: Literal, instance: int | None, ancestor_ids) -> None:
+            for ancestor_id in ancestor_ids:
+                ancestor = state.literal_context_at(ancestor_id)
+                if ancestor is None:
+                    continue
+                if classical and literal.is_ground and ancestor[0].is_ground:
+                    continue
+                pairs.append((literal, instance, ancestor_id))
+
+        for goal_id in state.tableau.goals:
+            context = state.literal_context_at(goal_id)
+            if context is not None:
+                literal, instance = context
+                add(
+                    literal,
+                    instance,
+                    state.path_goal_ids_for(goal_id, literal.signed_symbol),
+                )
+        if mode == "branch":
+            for application in state.tableau.rule_applications.values():
+                rule = application.rule
+                if isinstance(rule, Extension):
+                    literal = rule.clause.literal(rule.lit_idx)
+                    add(
+                        literal,
+                        rule.instance_id,
+                        Dynamics._same_literal_ancestors(
+                            state,
+                            application.parent_goal_id,
+                            literal,
+                            include_goal=True,
+                        ),
+                    )
+        return tuple(pairs)
+
+    @staticmethod
+    def _same_literal_ancestors(
+        state: State, goal_id: int, literal: Literal, *, include_goal: bool
+    ) -> tuple[int, ...]:
+        ancestor_ids = state.path_goal_ids_for(goal_id, literal.signed_symbol)
+        own = state.source_literal_at(goal_id)
+        if include_goal and own is not None and own.signed_symbol == literal.signed_symbol:
+            return (goal_id, *ancestor_ids)
+        return ancestor_ids
+
+    @staticmethod
+    def _equal_to_goal(
+        state: State, literal: Literal, instance: int | None, goal_id: int
+    ) -> bool:
+        context = state.literal_context_at(goal_id)
+        if context is None:
+            return False
+        other, other_instance = context
+        if state.matrix.logic == "classical" and literal.is_ground and other.is_ground:
+            return literal.atom == other.atom
+        return state.constraints.satisfied_literals(
+            literal,
+            left_instance=instance,
+            right=other,
+            right_instance=other_instance,
+            logic=state.matrix.logic,
+            domain=state.matrix.domain,
         )
 
     @staticmethod

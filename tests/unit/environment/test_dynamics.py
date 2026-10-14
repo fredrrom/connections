@@ -525,3 +525,211 @@ def test_factorization_constraint_delta_binds_new_goal_variables_to_closed_sourc
     )
     assert factorization.rule.mode == "unify"
     assert lemma_actions == ()
+
+
+def _apply_clause(state: State, goal_id: int, clause_idx: int, mode="unify") -> None:
+    goal = state.tableau.goals[goal_id]
+    (action,) = (
+        action
+        for action in Dynamics.apply_actions(state, goal, factorization=mode).ordered()
+        if getattr(action.rule, "clause_idx", None) == clause_idx
+    )
+    Dynamics.transition(state, action)
+
+
+def _factorize(state: State, goal_id: int, source_goal_id: int, mode="unify") -> None:
+    goal = state.tableau.goals[goal_id]
+    (action,) = (
+        action
+        for action in Dynamics.apply_actions(state, goal, factorization=mode).factorization
+        if action.rule.source_goal_id == source_goal_id
+    )
+    Dynamics.transition(state, action)
+
+
+def _children(state: State, goal_id: int) -> tuple[int, ...]:
+    app_id = state.tableau.goals[goal_id].applied_rule_application_id
+    assert app_id is not None
+    return tuple(state.tableau.rule_applications[app_id].child_goal_ids)
+
+
+def _undo_at(state: State, goal_id: int) -> None:
+    undo = Dynamics.get_undo(state, state.tableau.goals[goal_id])
+    assert undo is not None
+    Dynamics.transition(state, undo)
+
+
+def test_undo_removes_factorizations_whose_source_reopens():
+    # The matrix is not valid: P(k1), Q(k1), not R(k1), and R(k2), not P(k2),
+    # not Q(k2) falsify every clause. Keeping the factorization below b after
+    # its source a reopens would let b serve as a source back into a's
+    # subtree, a cycle that closes the tableau.
+    x, y, z = Variable("X", vid=1), Variable("Y", vid=2), Variable("Z", vid=3)
+    k1, k2 = Function("k1"), Function("k2")
+    state = _state_for(
+        Matrix(
+            (
+                Clause((lit("p", x), lit("q", x), lit("r", x)), free_variables=(x,)),
+                Clause((lit("p", y, neg=True), lit("q", y)), free_variables=(y,)),
+                Clause((lit("q", z, neg=True), lit("p", z)), free_variables=(z,)),
+                Clause((lit("q", k1, neg=True),)),
+                Clause((lit("r", k2, neg=True),)),
+            )
+        )
+    )
+    root = state.tableau.root_goal_id
+    _apply_clause(state, root, 0)
+    a, b, _ = _children(state, root)
+    _apply_clause(state, a, 1)
+    (below_a,) = _children(state, a)
+    _apply_clause(state, below_a, 3)
+    _apply_clause(state, b, 2)
+    (below_b,) = _children(state, b)
+    _factorize(state, below_b, a)
+
+    _undo_at(state, below_a)
+
+    assert not state.tableau.goals[a].closed
+    assert state.tableau.goals[below_b].applied_rule_application_id is None
+    assert not state.tableau.goals[b].closed
+    sources = {
+        action.rule.source_goal_id
+        for action in Dynamics.apply_actions(
+            state, state.tableau.goals[below_a]
+        ).factorization
+    }
+    assert b not in sources
+
+
+def test_undo_removes_equality_factorizations_that_lose_their_binding():
+    x = Variable("X", vid=1)
+    a = Function("a")
+    state = _state_for(
+        Matrix(
+            (
+                Clause((lit("p", a), lit("q", x), lit("p", x)), free_variables=(x,)),
+                Clause((lit("p", a, neg=True),)),
+                Clause((lit("q", a, neg=True),)),
+            )
+        )
+    )
+    root = state.tableau.root_goal_id
+    _apply_clause(state, root, 0, mode="equal")
+    p_a, q_x, p_x = _children(state, root)
+    _apply_clause(state, p_a, 1, mode="equal")
+    _apply_clause(state, q_x, 2, mode="equal")
+    _factorize(state, p_x, p_a, mode="equal")
+    assert state.tableau.root.closed
+
+    _undo_at(state, q_x)
+
+    assert state.tableau.goals[p_a].closed, "the source itself is untouched"
+    assert state.tableau.goals[p_x].applied_rule_application_id is None, (
+        "without the binding of X, p(X) no longer equals p(a)"
+    )
+
+
+def _extension_clauses(state: State, goal_id: int, regularity) -> set[int | None]:
+    goal = state.tableau.goals[goal_id]
+    return {
+        action.rule.clause_idx
+        for action in Dynamics.apply_actions(
+            state, goal, regularity=regularity
+        ).extension
+    }
+
+
+def test_path_regularity_rejects_a_binding_that_repeats_a_closed_literal():
+    # p(Y) is closed while Y and Z are unbound, so it differs from its parent
+    # p(Z). Closing q(Z) with not q(a) binds Z to a, and p(Y), bound to a
+    # when it was closed, then repeats p(Z) on its branch.
+    x, y, z, w = (Variable(name, vid=i) for i, name in enumerate("XYZW", 1))
+    a, b = Function("a"), Function("b")
+    state = _state_for(
+        Matrix(
+            (
+                Clause((lit("p", z), lit("r", b)), free_variables=(z,)),
+                Clause(
+                    (lit("p", x, neg=True), lit("p", y), lit("q", x)),
+                    free_variables=(x, y),
+                ),
+                Clause((lit("p", a, neg=True),)),
+                Clause((lit("q", a, neg=True),)),
+                Clause((lit("r", w, neg=True),), free_variables=(w,)),
+            )
+        )
+    )
+    root = state.tableau.root_goal_id
+    _apply_clause(state, root, 0)
+    p_z, _ = _children(state, root)
+    _apply_clause(state, p_z, 1)
+    p_y, q_z = _children(state, p_z)
+    _apply_clause(state, p_y, 2)
+
+    assert 3 in _extension_clauses(state, q_z, "leancop")
+    assert 3 not in _extension_clauses(state, q_z, "path")
+    assert 3 not in _extension_clauses(state, q_z, "branch")
+
+
+def test_branch_regularity_rejects_an_extension_whose_connected_literal_repeats():
+    # The running example of the paper: extending not P with {P, R} adds a
+    # connected leaf P below the ancestor P, which only "branch" counts.
+    x = Variable("X", vid=1)
+    c = Function("c")
+    state = _state_for(
+        Matrix(
+            (
+                Clause((lit("p"), lit("r"))),
+                Clause((lit("p", neg=True), lit("q", x)), free_variables=(x,)),
+                Clause((lit("p", neg=True), lit("q", c, neg=True))),
+                Clause((lit("r", neg=True),)),
+            )
+        )
+    )
+    root = state.tableau.root_goal_id
+    _apply_clause(state, root, 0)
+    p, _ = _children(state, root)
+    _apply_clause(state, p, 1)
+    (q_x,) = _children(state, p)
+    _apply_clause(state, q_x, 2)
+    (not_p,) = _children(state, q_x)
+
+    assert 0 in _extension_clauses(state, not_p, "leancop")
+    assert 0 in _extension_clauses(state, not_p, "path")
+    assert 0 not in _extension_clauses(state, not_p, "branch")
+    for regularity in ("leancop", "path", "branch"):
+        reductions = Dynamics.apply_actions(
+            state, state.tableau.goals[not_p], regularity=regularity
+        ).reduction
+        assert [action.rule.source_goal_id for action in reductions] == [p]
+
+
+def test_undo_keeps_bindings_a_later_connection_relied_on():
+    # Not valid: P(a), not P(b), not Q(a), Q(b), and not R falsify every
+    # clause. Closing p(X) against not p(a) records no binding, since q's
+    # extension had already bound X to a. Undoing q's extension must not
+    # free X while p(X) stays connected to not p(a).
+    x = Variable("X", vid=1)
+    a, b = Function("a"), Function("b")
+    state = _state_for(
+        Matrix(
+            (
+                Clause((lit("p", x), lit("q", x)), free_variables=(x,)),
+                Clause((lit("q", a, neg=True), lit("r"))),
+                Clause((lit("p", a, neg=True),)),
+                Clause((lit("q", b, neg=True),)),
+            )
+        )
+    )
+    root = state.tableau.root_goal_id
+    _apply_clause(state, root, 0)
+    p_x, q_x = _children(state, root)
+    _apply_clause(state, q_x, 1)
+    _apply_clause(state, p_x, 2)
+
+    _undo_at(state, q_x)
+
+    assert state.tableau.goals[p_x].closed
+    assert 3 not in _extension_clauses(state, q_x, "leancop"), (
+        "X is still a for p(X), so q(X) cannot close against not q(b)"
+    )

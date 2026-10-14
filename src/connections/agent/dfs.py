@@ -139,6 +139,7 @@ class OnlineDFSAgent(Agent):
             state.tableau.goals[goal_id],
             factorization=self.options.factorization,
             start=self.options.start,
+            regularity=self.options.regularity,
         ).ordered()
 
     def _backtrack(self, state: State) -> tuple[Action, ...]:

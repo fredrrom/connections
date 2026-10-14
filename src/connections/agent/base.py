@@ -8,7 +8,7 @@ from enum import Enum
 from typing import Literal
 
 from connections.environment.actions import Action
-from connections.environment.rules import FactorizationMode
+from connections.environment.rules import FactorizationMode, RegularityMode
 from connections.environment.state import State
 
 Chooser = Callable[[State, Sequence[Action]], Action]
@@ -33,8 +33,8 @@ class AgentOptions:
     """Options an agent is constructed with.
 
     A flat record: agents read the fields they care about and ignore the
-    rest. A markov agent reads only ``start`` and ``factorization``; the
-    search memories read all of them.
+    rest. A markov agent reads only ``start``, ``factorization`` and
+    ``regularity``; the search memories read all of them.
     """
 
     cut: bool = False
@@ -42,6 +42,7 @@ class AgentOptions:
     comp: int | None = None
     backtrack: Literal["step", "maximal"] = "step"
     factorization: FactorizationMode = "unify"
+    regularity: RegularityMode = "leancop"
     start: Literal["positive", "conjecture"] = "positive"
     initial_depth: int = 1
 

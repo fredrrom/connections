@@ -96,26 +96,48 @@ Three properties make arbitrary-node undo well defined:
   substitution, and regularity forbids equal literals on a branch.
 
 What remains is the obligation to re-validate closures whose justification was
-retracted, and to cascade when reopening one invalidates another.
+retracted, and to cascade when reopening one invalidates another. Undo meets it
+in two steps:
 
-!!! warning "Known gap"
+- **Re-solving connections.** Constraint deltas record only what an
+  application introduced, so an application that used an earlier binding
+  without introducing one of its own records no dependence on it. Only
+  applications made after a removed one can have used its bindings, so each of
+  them re-solves its connection under the remaining bindings, in the order the
+  applications were made, and takes ownership of any binding it needs. One
+  whose connection no longer unifies is removed. A chronological undo leaves no
+  later application and re-solves nothing.
+- **Re-validating factorizations.** A factorization is removed when its source
+  has been removed or reopened, or, in equality mode, when its two literals are
+  no longer equal under the substitution.
 
-    The implementation does not do this. Constraint deltas record only what an
-    application introduced, keyed by a flat owner, so an application that
-    consumed an earlier binding without introducing one of its own has no
-    recorded dependence on it. Closedness is a cached boolean recomputed from
-    tree structure alone. A non-chronological undo can therefore leave a goal
-    marked closed whose connection no longer holds. Shipped depth-first policies
-    do not trigger it, because their undos happen to be chronological; a policy
-    with the full action space can.
+A removal can retract further bindings or reopen further goals, so both steps
+repeat until every remaining application is justified. Since a factorization is
+applied only from a closed source and removed once that source reopens,
+factorization dependencies stay acyclic.
 
 ## Regularity
 
 A regularity condition removes a transition from consideration when it would put
-two equal same-polarity literals on one branch, under the substitution that
-transition produces. It is an admissibility side condition, so it lives in the
-system rather than in a policy: an irregular edit is not something a policy may
-choose to avoid, it is something `T` does not admit.
+two equal same-polarity literals on one branch. It is an admissibility side
+condition, so it lives in the system rather than in a policy: an irregular edit
+is not something a policy may choose to avoid, it is something `T` does not
+admit. With rigid variables it matters which literals are compared and under
+which substitution, and `Dynamics.apply_actions` takes a `regularity` mode:
+
+- `"leancop"`, the default, is leanCoP's check: when a goal is acted on, the
+  goal and its open siblings must differ from every literal on its active path
+  under the current substitution. Closed literals are not checked again and the
+  connected literal of an extension is never checked, so later bindings can
+  leave a closed branch irregular.
+- `"path"` is the condition of Otten's connection calculus: the goal literals
+  on every branch stay distinct under every later substitution. A candidate is
+  rejected when a literal it adds equals one above it on its branch, or when
+  its bindings make two literals on a branch equal.
+- `"branch"` is Letz and Stenz's definition: as `"path"`, with the connected
+  literal of each extension counted as a leaf of its branch.
+
+Stepwise parity with leanCoP holds in `"leancop"` mode.
 
 ## The boundary with policies
 

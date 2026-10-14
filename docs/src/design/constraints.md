@@ -115,4 +115,5 @@ Regularity is a constraint check but not a constraint object: it asks whether a
 transition would place two equal same-polarity literals on one branch under the
 substitution that transition produces. It is an admissibility side condition, so
 it belongs to the calculus rather than to a policy -- an irregular edit is not
-something a policy declines to choose, it is something `T` does not admit.
+something a policy declines to choose, it is something `T` does not admit. How
+strictly it is enforced is a mode; see [dynamics](dynamics.md).
