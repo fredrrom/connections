@@ -17,10 +17,20 @@ Train on a corpus (M2k shown; substitute the other corpus directories for
 MPTP2078 and TPTP):
 
 ```bash
-uv run imitation-experiment corpora/m2k \
+uv run imitation-experiment corpora/m2k --settings cut comp=7 \
     --surface id --horizon 100 --total-steps 5000000 \
-    --lr-schedule cosine --workers 8 --output artifacts/m2k-id
+    --lr-schedule cosine --workers 1 --output artifacts/m2k-id
 ```
+
+`--settings` takes leanCoP's settings as `pycop` does (`cut`, `scut`,
+`comp(N)`, `conj`, `def`, `nodef`, `reo(N)`), so the learned agent and the
+leanCoP baseline run the same prover; factorization is leanCoP's lemma
+(equality mode). The paper's option profiles are such settings, the
+default being none. Keep `--workers 1` for measured runs: workers are
+threads, they slow each episode, and a `--timeout` then cuts episodes off
+earlier. With one worker and the default `--torch-threads 1` a run is
+reproducible from its arguments; `run.json` in the output directory
+records them with the commit, whether the tree was clean, and the machine.
 
 `--surface` picks the search agent the learned chooser acts through --
 `id`, `dfs`, or the whole-surface `all-actions` policy that can learn to

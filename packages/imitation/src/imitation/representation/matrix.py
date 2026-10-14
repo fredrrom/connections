@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
@@ -35,6 +36,9 @@ _MATRIX_GRAPH_CACHE_MAX = 8
 _MATRIX_GRAPH_CACHE: OrderedDict[
     tuple[int, tuple[int, ...]], tuple[Matrix, "MatrixGraph"]
 ] = OrderedDict()
+# Episodes on worker threads share the cache; a lookup moves its entry and an
+# insert evicts, so both hold the lock.
+_MATRIX_GRAPH_CACHE_LOCK = threading.Lock()
 
 
 @dataclass(slots=True)
@@ -75,14 +79,16 @@ class MatrixGraph:
 
 def matrix_graph(matrix: Matrix, start_clause_ids: tuple[int, ...]) -> MatrixGraph:
     key = (id(matrix), tuple(start_clause_ids))
-    cached = _MATRIX_GRAPH_CACHE.get(key)
-    if cached is not None and cached[0] is matrix:
-        _MATRIX_GRAPH_CACHE.move_to_end(key)
-        return cached[1]
+    with _MATRIX_GRAPH_CACHE_LOCK:
+        cached = _MATRIX_GRAPH_CACHE.get(key)
+        if cached is not None and cached[0] is matrix:
+            _MATRIX_GRAPH_CACHE.move_to_end(key)
+            return cached[1]
     graph = _build_matrix_graph(matrix, frozenset(start_clause_ids))
-    _MATRIX_GRAPH_CACHE[key] = (matrix, graph)
-    while len(_MATRIX_GRAPH_CACHE) > _MATRIX_GRAPH_CACHE_MAX:
-        _MATRIX_GRAPH_CACHE.popitem(last=False)
+    with _MATRIX_GRAPH_CACHE_LOCK:
+        _MATRIX_GRAPH_CACHE[key] = (matrix, graph)
+        while len(_MATRIX_GRAPH_CACHE) > _MATRIX_GRAPH_CACHE_MAX:
+            _MATRIX_GRAPH_CACHE.popitem(last=False)
     return graph
 
 

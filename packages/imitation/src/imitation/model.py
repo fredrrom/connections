@@ -12,6 +12,7 @@ decision.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import cast
@@ -252,6 +253,8 @@ class GraphActionModel:
         self.model.eval()
         self.device = torch.device(device)
         self._matrix_cache: dict[object, dict[str, torch.Tensor]] = {}
+        # Actors on worker threads share one model and its cache.
+        self._matrix_cache_lock = threading.Lock()
 
     def __call__(self, model_input: GraphInput) -> int:
         with torch.no_grad():
@@ -262,13 +265,15 @@ class GraphActionModel:
         key = graph.metadata.get("matrix_key")
         if key is None:
             return None
-        cached = self._matrix_cache.get(key)
+        with self._matrix_cache_lock:
+            cached = self._matrix_cache.get(key)
         if cached is None:
             with torch.no_grad():
                 cached = self.model.encode_matrix(graph)
-            self._matrix_cache[key] = cached
-            while len(self._matrix_cache) > 4:
-                self._matrix_cache.pop(next(iter(self._matrix_cache)))
+            with self._matrix_cache_lock:
+                self._matrix_cache[key] = cached
+                while len(self._matrix_cache) > 4:
+                    self._matrix_cache.pop(next(iter(self._matrix_cache)))
         return cached
 
 

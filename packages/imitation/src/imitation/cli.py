@@ -10,12 +10,15 @@ learned policies on the held-out problems.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import random
 import sys
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import torch
 
 from connections.agent import MarkovAgent, OnlineDFSAgent, OnlineIDAgent
 from connections.corpora import workspace_root
@@ -31,7 +34,9 @@ from imitation.experiment import (
 )
 from imitation.learning.trainer import SupervisedLearner, TrainingConfig
 from imitation.model import GraphModelConfig
-from imitation.performance import AllActionsMarkovAgent, PerformanceRecipe
+from imitation.performance import AllActionsMarkovAgent
+from imitation.profile import add_profile_arguments, profile_from_args, recipe
+from imitation.provenance import provenance
 from imitation.records import write_examples
 from imitation.tasks import holdout_split
 
@@ -77,7 +82,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--timeout", type=float, default=None, help="Seconds per episode."
     )
     parser.add_argument(
-        "--workers", type=int, default=1, help="Concurrent episodes."
+        "--workers",
+        type=int,
+        default=1,
+        help="Concurrent episodes. Workers are threads sharing the interpreter: "
+        "they slow each episode, so --timeout cuts episodes off earlier and "
+        "T changes. Use 1 for measured runs.",
     )
     parser.add_argument("--hidden", type=int, default=64, help="Model width.")
     parser.add_argument("--rounds", type=int, default=3, help="Message rounds.")
@@ -104,6 +114,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--device", default="auto", help="Training device.")
     parser.add_argument(
+        "--torch-threads",
+        type=int,
+        default=1,
+        help="Intra-op threads for torch. More than one makes training "
+        "differ between otherwise identical runs.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -121,6 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("artifacts") / "imitation",
         help="Checkpoints and collected examples land here.",
     )
+    add_profile_arguments(parser)
     return parser
 
 
@@ -176,6 +194,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         format="%(asctime)s %(levelname).1s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    # torch's parallel CPU kernels sum in an order that varies between runs,
+    # and the differences grow through training.
+    torch.set_num_threads(args.torch_threads)
     problems = select_problems(
         args.problems, pattern=args.pattern, limit=args.limit, seed=args.seed
     )
@@ -184,9 +205,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print(f"corpus: {len(train)} training problems, {len(held_out)} held out")
 
-    recipe = PerformanceRecipe(agent_class=SURFACES[args.surface])
+    chosen = profile_from_args(args)
+    surface = recipe(SURFACES[args.surface], chosen)
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "run.json").write_text(
+        json.dumps(
+            {
+                "arguments": {
+                    key: str(value) if isinstance(value, Path) else value
+                    for key, value in vars(args).items()
+                },
+                "profile": chosen.to_json(),
+                "surface_key": surface.surface_key(),
+                "provenance": provenance(),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     agent = DAggerAgent(
-        recipe,
+        surface,
         output_dir=args.output,
         learner=SupervisedLearner(
             model_config=GraphModelConfig(
@@ -215,6 +254,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             episodes_per_problem=args.episodes_per_problem,
             timeout_seconds=args.timeout,
             executor=executor,
+            matrix=chosen.matrix,
         )
         print("== training ==")
         for pass_report in report.passes:
@@ -233,11 +273,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if held_out:
             print(f"== held-out evaluation (horizon {args.horizon}) ==")
             base = evaluate(
-                lambda: recipe.with_chooser(first_action),
+                lambda: surface.with_chooser(first_action),
                 held_out,
                 horizon=args.horizon,
                 timeout_seconds=args.timeout,
                 executor=executor,
+                matrix=chosen.matrix,
             )
             report_measures("base (first)", base.records())
             if agent.model is not None:
@@ -247,13 +288,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     horizon=args.horizon,
                     timeout_seconds=args.timeout,
                     executor=executor,
+                    matrix=chosen.matrix,
                 )
                 report_measures("learned", learned.records())
     finally:
         if executor is not None:
             executor.shutdown()
 
-    args.output.mkdir(parents=True, exist_ok=True)
     examples_path = args.output / "examples.jsonl"
     write_examples(examples_path, agent.experience())
     print(f"examples written to {examples_path}")

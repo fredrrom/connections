@@ -328,18 +328,33 @@ class SupervisedLearner:
     def improve(
         self, feedback: Sequence[Example], *, output_dir: Path
     ) -> CheckpointActionModel:
-        pairs = sorted(
-            weighted(feedback),
-            key=lambda pair: (choicepoint_key(pair[0]), pair[0].chosen_index),
-        )
+        pairs = self.examples(feedback)
+        # torch seeds its global generator randomly in every process, and the
+        # network is built before ``train`` seeds it, so the initial weights
+        # come from the training seed here; otherwise two runs with the same
+        # arguments start from different networks.
+        torch.manual_seed(self.training.seed)
+        network = GraphNetwork(self.model_config)
         train(
             GraphDataset([example for example, _ in pairs]),
-            model=GraphNetwork(self.model_config),
+            model=network,
             config=self.training,
             output_dir=output_dir,
             weights=[weight for _, weight in pairs],
         )
         return CheckpointActionModel(output_dir, device=self.device)
+
+    def examples(
+        self, feedback: Sequence[Example]
+    ) -> tuple[tuple[Example, float], ...]:
+        """The training examples with their weights, in canonical order."""
+
+        return tuple(
+            sorted(
+                weighted(feedback),
+                key=lambda pair: (choicepoint_key(pair[0]), pair[0].chosen_index),
+            )
+        )
 
 
 __all__ = [
