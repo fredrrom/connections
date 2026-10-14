@@ -13,6 +13,7 @@ from imitation.records import (
     example_from_json,
     example_to_json,
     read_examples,
+    weighted,
     write_examples,
 )
 from imitation.representation.schema import GraphInput
@@ -90,3 +91,66 @@ def test_choicepoint_key_ignores_provenance_but_not_content():
 def test_dedupe_halves_a_doubled_dataset():
     examples = (_example(), _example(matrix_key="9:9"))
     assert dedupe(examples) == (examples[0],)
+
+
+def _at(
+    decision: int,
+    chosen_index: int,
+    trajectory_id: str | None = None,
+    proof_id: str | None = None,
+) -> Example:
+    """An example at one of a few distinct choicepoints of one problem."""
+
+    base = _example(chosen_index=chosen_index)
+    return replace(
+        base,
+        model_input=GraphInput(
+            nodes={"symbol": [[0, decision]], "goal": [[1, 0]]},
+            edges=base.model_input.edges,
+            actions=base.model_input.actions,
+        ),
+        trajectory_id=trajectory_id,
+        proof_id=proof_id,
+    )
+
+
+def _weights(examples) -> dict[tuple[int, int], float]:
+    return {
+        (example.model_input.nodes["symbol"][0][1], example.chosen_index): weight
+        for example, weight in weighted(examples)
+    }
+
+
+def test_example_identities_survive_the_json_round_trip():
+    example = _at(1, 0, trajectory_id="t", proof_id="p")
+    assert example_from_json(example_to_json(example)) == example
+
+
+def test_a_choicepoint_splits_by_the_proofs_taking_each_action():
+    examples = [_at(1, 0, f"t{i}", f"p{i}") for i in range(3)]
+    examples.append(_at(1, 1, "t3", "p3"))
+    assert _weights(examples) == {(1, 0): 3.0, (1, 1): 1.0}
+
+
+def test_two_orders_of_one_proof_share_its_weight():
+    examples = [
+        _at(1, 0, "first-order", "p"),
+        _at(2, 0, "first-order", "p"),
+        _at(1, 1, "second-order", "p"),
+        _at(3, 0, "second-order", "p"),
+    ]
+    assert _weights(examples) == {
+        (1, 0): 0.5,
+        (2, 0): 0.5,
+        (1, 1): 0.5,
+        (3, 0): 0.5,
+    }
+
+
+def test_a_trajectory_counts_once_however_often_it_is_collected():
+    examples = [_at(1, 0, "t", "p"), _at(1, 0, "t", "p"), _at(1, 1, "u", "q")]
+    assert _weights(examples) == {(1, 0): 1.0, (1, 1): 1.0}
+
+
+def test_an_example_without_identities_counts_as_its_own_proof():
+    assert _weights([_at(1, 0), _at(1, 0)]) == {(1, 0): 2.0}

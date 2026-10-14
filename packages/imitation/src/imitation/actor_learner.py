@@ -27,7 +27,7 @@ from connections.environment.actions import Action
 from connections.environment.state import State
 from connections.interaction.records import Rollout
 
-from imitation.critic import ObservationContext, ProofCloningCritic
+from imitation.critic import Critic, ObservationContext, ProofCloningCritic
 from imitation.learning.trainer import SupervisedLearner
 from imitation.performance import ActionModel, ModelChooser, PerformanceRecipe
 from imitation.records import Example, dedupe
@@ -136,7 +136,7 @@ class _TapActor(Agent):
     """
 
     def __init__(
-        self, inner: Agent, critic: ProofCloningCritic, context: ObservationContext
+        self, inner: Agent, critic: Critic, context: ObservationContext
     ):
         super().__init__(inner.options)
         self.inner = inner
@@ -164,7 +164,7 @@ class DAggerAgent(ActorLearnerAgent):
         recipe: PerformanceRecipe,
         *,
         output_dir: str | Path,
-        critic: ProofCloningCritic | None = None,
+        critic: Critic | None = None,
         learner: SupervisedLearner | None = None,
         explore: Explore | None = None,
         base_choose: Chooser = first_action,
@@ -174,7 +174,9 @@ class DAggerAgent(ActorLearnerAgent):
         super().__init__(options=recipe.options)
         self.recipe = recipe
         self.output_dir = Path(output_dir)
-        self.critic = critic if critic is not None else ProofCloningCritic(recipe=recipe)
+        self.critic: Critic = (
+            critic if critic is not None else ProofCloningCritic(recipe=recipe)
+        )
         self.learner = learner if learner is not None else SupervisedLearner()
         self.explore = explore
         self.base_choose = base_choose

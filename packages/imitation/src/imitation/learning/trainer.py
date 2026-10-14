@@ -6,6 +6,11 @@ checkpoint is ``model.pt`` plus ``metrics.json``, written last as the
 commit marker -- its presence implies a complete checkpoint -- and it
 carries the dataset's ``surface_key``, so what a model was trained to
 choose over is never ambient knowledge.
+
+``train`` takes optional per-example weights. They are rescaled to mean
+one, so each batch loss is a weighted mean on the scale of the unweighted
+one, and the reported loss and accuracy over the dataset are the weighted
+averages. Without weights the code path is the unweighted one, unchanged.
 """
 
 from __future__ import annotations
@@ -20,13 +25,17 @@ import torch
 
 from collections.abc import Sequence
 
-from imitation.learning.objective import segmented_accuracy, segmented_cross_entropy
+from imitation.learning.objective import (
+    segmented_accuracy,
+    segmented_cross_entropy,
+    segmented_hits,
+)
 from imitation.model import (
     CheckpointActionModel,
     GraphModelConfig,
     GraphNetwork,
 )
-from imitation.records import Example, choicepoint_key, dedupe
+from imitation.records import Example, choicepoint_key, weighted
 from imitation.representation.batch import GraphDataset, collate
 
 
@@ -75,11 +84,13 @@ def train(
     model: GraphNetwork,
     config: TrainingConfig | None = None,
     output_dir: str | Path,
+    weights: Sequence[float] | None = None,
 ) -> TrainingReport:
     started_at = time.perf_counter()
     config = config or TrainingConfig()
     if len(dataset) == 0:
         raise ValueError("cannot train on an empty dataset")
+    example_weights = None if weights is None else _normalized(weights, len(dataset))
     if config.patience is not None and config.patience < 1:
         raise ValueError("patience must be positive or None")
     if config.min_delta < 0:
@@ -121,7 +132,15 @@ def train(
 
     for epoch in range(config.epochs):
         order = torch.randperm(len(dataset), generator=generator).tolist()
-        _run_epoch(model, dataset, order, config, optimizer=optimizer, device=device)
+        _run_epoch(
+            model,
+            dataset,
+            order,
+            config,
+            optimizer=optimizer,
+            device=device,
+            weights=example_weights,
+        )
         if scheduler is not None:
             scheduler.step()
         # The reported epoch metrics come from a separate frozen pass, so
@@ -133,6 +152,7 @@ def train(
             config,
             optimizer=None,
             device=device,
+            weights=example_weights,
         )
         history.append({"epoch": float(epoch + 1), **evaluated})
         logger.debug(
@@ -230,20 +250,25 @@ def _run_epoch(
     *,
     optimizer: torch.optim.Optimizer | None,
     device: torch.device,
+    weights: torch.Tensor | None = None,
 ) -> dict[str, float]:
     training = optimizer is not None
     model.train(training)
     total_loss = 0.0
-    total_correct = 0
+    total_correct: float = 0
     total_examples = 0
 
     with torch.set_grad_enabled(training):
         for start in range(0, len(order), config.batch_size):
             indices = order[start : start + config.batch_size]
             batch = collate([dataset.items[i] for i in indices]).to(device)
+            batch_weights = None if weights is None else weights[indices].to(device)
             logits = model.score_batch(batch)
             loss = segmented_cross_entropy(
-                logits, batch.action_counts, batch.chosen_indices
+                logits,
+                batch.action_counts,
+                batch.chosen_indices,
+                weights=batch_weights,
             )
             if optimizer is not None:
                 optimizer.zero_grad()
@@ -251,9 +276,19 @@ def _run_epoch(
                 optimizer.step()
             count = int(batch.chosen_indices.numel())
             total_loss += float(loss.detach()) * count
-            total_correct += segmented_accuracy(
-                logits.detach(), batch.action_counts, batch.chosen_indices
-            )
+            if batch_weights is None:
+                total_correct += segmented_accuracy(
+                    logits.detach(), batch.action_counts, batch.chosen_indices
+                )
+            else:
+                hits = segmented_hits(
+                    logits.detach(), batch.action_counts, batch.chosen_indices
+                )
+                total_correct += sum(
+                    float(weight)
+                    for weight, hit in zip(batch_weights.tolist(), hits, strict=True)
+                    if hit
+                )
             total_examples += count
 
     if total_examples == 0:
@@ -264,14 +299,26 @@ def _run_epoch(
     }
 
 
+def _normalized(weights: Sequence[float], size: int) -> torch.Tensor:
+    """Per-example weights as a tensor rescaled to mean one."""
+
+    if len(weights) != size:
+        raise ValueError(f"{len(weights)} weights for {size} examples")
+    tensor = torch.tensor(list(weights), dtype=torch.float32)
+    if bool((tensor < 0).any()) or float(tensor.sum()) <= 0.0:
+        raise ValueError("weights must be non-negative with a positive sum")
+    return tensor * (size / tensor.sum())
+
+
 @dataclass(slots=True)
 class SupervisedLearner:
     """The learning element: fit the network to the feedback, from scratch.
 
-    The update is the whole DAgger barrier: deduplicate the accumulated
-    demonstrations, order them canonically so training does not depend on
-    collection order, fit a fresh network, checkpoint it, and hand back a
-    picklable model for the next wave's actors.
+    The update is the whole DAgger barrier: weight the accumulated
+    demonstrations by proof (``records.weighted``), order them canonically
+    so training does not depend on collection order, fit a fresh network,
+    checkpoint it, and hand back a picklable model for the next wave's
+    actors.
     """
 
     model_config: GraphModelConfig = field(default_factory=GraphModelConfig)
@@ -281,12 +328,16 @@ class SupervisedLearner:
     def improve(
         self, feedback: Sequence[Example], *, output_dir: Path
     ) -> CheckpointActionModel:
-        dataset = GraphDataset(sorted(dedupe(feedback), key=choicepoint_key))
+        pairs = sorted(
+            weighted(feedback),
+            key=lambda pair: (choicepoint_key(pair[0]), pair[0].chosen_index),
+        )
         train(
-            dataset,
+            GraphDataset([example for example, _ in pairs]),
             model=GraphNetwork(self.model_config),
             config=self.training,
             output_dir=output_dir,
+            weights=[weight for _, weight in pairs],
         )
         return CheckpointActionModel(output_dir, device=self.device)
 

@@ -45,9 +45,14 @@ state it reaches, the closing one included, so every actor the agent
 lends taps the critic with each percept and no callback machinery exists. A state
 that is a proof is stored and replayed -- the same agent class under a
 perfectly informed chooser that picks, at each choicepoint, the shown
-candidate matching an unused goal of the closed proof. Forced moves carry
+candidate matching the closed proof's next rule application, taken in the
+order the applications were made. Forced moves carry
 no decision and produce no example. A proof the surface cannot reconstruct
-is a recorded `ReplayFailure`, never a repair.
+is a recorded `ReplayFailure`, never a repair. Each proof trajectory is
+replayed once per problem, and the learner weights the demonstrations by
+proof: every closed tableau counts once, its weight split between the
+orders it was collected in, so the actions demonstrated at a choicepoint
+share the proof mass passing through it.
 
 The learning element is the barrier, and the agent owns its trigger: at
 the driver's wave tick it improves exactly when new choicepoints have

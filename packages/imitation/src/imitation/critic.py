@@ -7,15 +7,19 @@ element: a labeled demonstration, produced by replaying the closed tableau
 as a trajectory of the target surface. Replay is the same agent the
 performance element uses under a perfectly informed chooser -- the
 ``ReplayChooser`` picks, at every choicepoint, the shown candidate that
-matches an unused goal of the closed proof. Failures are diagnostic, never
+matches the closed proof's next rule application, taken in the order the
+applications were made. Failures are diagnostic, never
 repaired: they indict the surface (options that hide the proof action) or
 the matcher, and the caller records them.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from collections.abc import Sequence
 
@@ -51,10 +55,15 @@ class Choicepoint:
 class ReplayChooser:
     """The perfectly informed chooser: pick the proof action, record it.
 
-    At each call it finds the first shown candidate that matches an unused
-    closed-tableau goal -- address plus rule identity -- records the
-    decision when there was one to make (a forced move carries no decision,
-    matching the acting chooser's shortcut), and returns the action.
+    It follows the closed tableau's rule applications in the order they
+    were made, which is the order of their ids. At each call it finds the
+    shown candidate that matches the next one -- address plus rule identity
+    -- records the decision when there was one to make (a forced move
+    carries no decision, matching the acting chooser's shortcut), and
+    returns the action. Following that order keeps every proof action valid
+    for the surface the proof was found on: a behavior that worked on the
+    right goal first may have relied on bindings, regularity checks, or
+    factorization sources that a left-to-right order would change.
     """
 
     closed_state: State
@@ -63,6 +72,15 @@ class ReplayChooser:
     used_goal_ids: set[int] = field(default_factory=set)
     choices: list[Choicepoint] = field(default_factory=list)
     last_closed_goal_id: int | None = None
+    replay_goal_ids: tuple[int, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.replay_goal_ids = tuple(
+            sorted(
+                self.proof_goal_ids,
+                key=lambda goal_id: _application_id(self.closed_state, goal_id),
+            )
+        )
 
     def __call__(self, state: State, actions: Sequence[Action]) -> Action:
         chosen_index, closed_goal_id, proof_step_index = self._match(state, actions)
@@ -82,19 +100,21 @@ class ReplayChooser:
     def _match(
         self, state: State, actions: Sequence[Action]
     ) -> tuple[int, int, int]:
+        step = len(self.used_goal_ids)
+        if step >= len(self.replay_goal_ids):
+            raise ProofReplayError("replay asked for an action after the last proof step")
+        closed_goal_id = self.replay_goal_ids[step]
         for action_index, action in enumerate(actions):
-            for proof_index, closed_goal_id in enumerate(self.proof_goal_ids, start=1):
-                if closed_goal_id in self.used_goal_ids:
-                    continue
-                if _action_matches_closed_goal(
-                    state,
-                    closed_state=self.closed_state,
-                    action=action,
-                    closed_goal_id=closed_goal_id,
-                ):
-                    return action_index, closed_goal_id, proof_index
+            if _action_matches_closed_goal(
+                state,
+                closed_state=self.closed_state,
+                action=action,
+                closed_goal_id=closed_goal_id,
+            ):
+                proof_index = self.proof_goal_ids.index(closed_goal_id) + 1
+                return action_index, closed_goal_id, proof_index
         raise ProofReplayError(
-            "the target surface did not expose any enabled proof action"
+            "the target surface did not expose the next proof action"
         )
 
 
@@ -143,6 +163,23 @@ def replay_proof(
     return tuple(chooser.choices)
 
 
+def proof_identities(closed_state: State) -> tuple[str, str]:
+    """Stable names for a closed tableau's proof trajectory and its proof.
+
+    Each rule application is written as its goal address and rule identity.
+    The trajectory is the applications in the order they were made, the
+    proof the same applications as a set, so two orders of one closed
+    tableau share the proof name and differ in the trajectory name.
+    """
+
+    goal_ids = _closed_proof_goal_ids(closed_state)
+    made = sorted(goal_ids, key=lambda goal_id: _application_id(closed_state, goal_id))
+    steps = [_application_signature(closed_state, goal_id) for goal_id in made]
+    # A goal carries at most one application, so addresses order the set.
+    as_set = sorted(steps, key=lambda step: step[0])
+    return _digest(steps), _digest(as_set)
+
+
 @dataclass(frozen=True, slots=True)
 class ObservationContext:
     """Where an observation came from: provenance stamped on the feedback."""
@@ -152,13 +189,36 @@ class ObservationContext:
     behavior_name: str | None = None
 
 
+class Critic(Protocol):
+    """What the actor-learner needs from a critic.
+
+    Actors pass every state they see to ``observe``; the learner reads
+    ``feedback`` at the barrier, and the experiment reports ``failures``.
+    """
+
+    @property
+    def failures(self) -> Sequence[ReplayFailure]: ...
+
+    def observe(self, state: State, context: ObservationContext) -> None: ...
+
+    def feedback(self) -> tuple[Example, ...]: ...
+
+
 @dataclass(slots=True)
 class ProofCloningCritic:
-    """The critic of proof cloning: proofhood in, demonstrations out."""
+    """The critic of proof cloning: proofhood in, demonstrations out.
+
+    Each proof trajectory is replayed once per problem: a proof found again
+    in the same order, in a later round or by another actor, adds nothing.
+    The same closed tableau found in another order is a second trajectory
+    of the same proof; ``records.weighted`` splits the proof's weight
+    between its trajectories.
+    """
 
     recipe: PerformanceRecipe
     examples: list[Example] = field(default_factory=list)
     failures: list[ReplayFailure] = field(default_factory=list)
+    replayed: set[tuple[str, str]] = field(default_factory=set)
 
     def observe(self, state: State, context: ObservationContext) -> None:
         """Score a state against the standard; store it if it is a proof."""
@@ -167,6 +227,9 @@ class ProofCloningCritic:
             return
         surface_key = self.recipe.surface_key()
         try:
+            trajectory_id, proof_id = proof_identities(state)
+            if (context.problem_path, trajectory_id) in self.replayed:
+                return
             choices = replay_proof(recipe=self.recipe, closed_state=state)
         except ProofReplayError as error:
             logger.warning(
@@ -183,6 +246,7 @@ class ProofCloningCritic:
                 )
             )
             return
+        self.replayed.add((context.problem_path, trajectory_id))
         self.examples.extend(
             Example(
                 problem_path=context.problem_path,
@@ -193,6 +257,8 @@ class ProofCloningCritic:
                 chosen_index=choice.chosen_index,
                 round_index=context.round_index,
                 behavior_name=context.behavior_name,
+                trajectory_id=trajectory_id,
+                proof_id=proof_id,
             )
             for choice in choices
         )
@@ -277,6 +343,37 @@ def _validate_child_addresses(
         raise ProofReplayError("replay produced unexpected child addresses")
 
 
+def _application_signature(state: State, goal_id: int) -> tuple[object, ...]:
+    address = tuple(state.tableau.goals[goal_id].address)
+    rule = state.tableau.rule_applications[_application_id(state, goal_id)].rule
+    if isinstance(rule, Start):
+        return (address, "start", rule.clause_idx)
+    if isinstance(rule, Extension):
+        return (address, "extension", rule.clause_idx, rule.lit_idx)
+    if isinstance(rule, Reduction):
+        return (address, "reduction", _goal_address(state, rule.source_goal_id))
+    if isinstance(rule, Factorization):
+        return (
+            address,
+            "factorization",
+            rule.mode,
+            _goal_address(state, rule.source_goal_id),
+        )
+    raise ProofReplayError(f"a closed proof has an unknown rule: {rule!r}")
+
+
+def _digest(steps: Sequence[tuple[object, ...]]) -> str:
+    text = json.dumps(steps, separators=(",", ":"))
+    return hashlib.blake2b(text.encode("utf-8"), digest_size=16).hexdigest()
+
+
+def _application_id(state: State, goal_id: int) -> int:
+    application_id = state.tableau.goals[goal_id].applied_rule_application_id
+    if application_id is None:
+        raise ProofReplayError("the closed proof goal has no rule application")
+    return application_id
+
+
 def _closed_proof_goal_ids(state: State) -> tuple[int, ...]:
     goal_ids: list[int] = []
 
@@ -300,9 +397,11 @@ def _goal_address(state: State, goal_id: int) -> tuple[int, ...] | None:
 
 __all__ = [
     "Choicepoint",
+    "Critic",
     "ObservationContext",
     "ProofCloningCritic",
     "ProofReplayError",
     "ReplayChooser",
+    "proof_identities",
     "replay_proof",
 ]

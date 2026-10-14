@@ -80,6 +80,7 @@ class AllActionsMarkovAgent(Agent):
                 goal,
                 factorization=self.options.factorization,
                 start=self.options.start,
+                regularity=self.options.regularity,
             ).ordered()
         )
         undo_actions = tuple(
@@ -137,6 +138,7 @@ class PerformanceRecipe:
                 f"comp={options.comp}",
                 f"backtrack={options.backtrack}",
                 f"factorization={options.factorization}",
+                f"regularity={options.regularity}",
                 f"start={options.start}",
                 f"{self.preprocess.name}.v{self.preprocess.version}",
             )
