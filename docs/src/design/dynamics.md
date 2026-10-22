@@ -160,16 +160,19 @@ planner instances of the same interface rather than variants of the system.
 The composition of policies from smaller parts, and why it fits reactive
 policies but not planners, is in [running](running.md).
 
-!!! warning "Known gap: ID overclaims a fixed point"
+!!! note "When iterative deepening stops"
 
-    Two m2k problems (t100_relat_1, t10_enumset1) draw CounterSatisfiable under
-    cut+comp(7) where leanCoP proves Theorem. The flag lifecycle through the
-    comp switch is correct; the failure is that at the final depth the agent
-    detects zero gate-blocked unifiable candidates while the reference still
-    finds them and deepens. The divergence is in which candidates reach the
-    depth gate at the limit boundary. Pinned as strict xfail in
-    tests/unit/run/test_known_overclaims.py; the scut/cut variants are already
-    honest GaveUp through the warrant gate.
+    The ID agent deepens only if the iteration reached a candidate the bound
+    withheld: one whose place in the goal's list of alternatives came up
+    after every alternative before it had been tried. This is leanCoP's
+    `pathlim` flag, kept in the agent's memory, so it needs nothing from the
+    chooser. Under cut a closed goal's remaining alternatives are discarded,
+    so a withheld candidate listed after the one that closed the goal never
+    counts. An iteration that fails without such a hit is a fixed point: a
+    deeper bound would replay it. It refutes the problem only when the search
+    is complete (no cut or scut, positive start); otherwise the agent gives
+    up. The two m2k overclaims once documented here (t100_relat_1,
+    t10_enumset1) were fixed by e09c9e8.
 
 !!! warning "Known gap"
 

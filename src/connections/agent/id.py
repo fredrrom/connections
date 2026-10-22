@@ -2,12 +2,18 @@
 
 The depth gate itself lives in ``Dynamics.apply_actions`` as the
 ``depth_limit`` query option, like ``start`` and ``factorization``. The
-agent turns each reported withheld-but-unifiable candidate into the
-path-limit flag -- deeper iterations could differ, so exhaustion without
-one is a fixed point -- and a ``pathlim_hit`` trace token at the
-candidate's position. leanCoP's comp(N) switches to complete mode at depth
-N by mutating the options, cut and scut off, which is why
-``_exhaustion_status`` can rely on them afterwards.
+agent turns each reported withheld-but-unifiable candidate into a
+``pathlim_hit`` token at the candidate's position among the goal's
+alternatives, and sets the path-limit flag when the search reaches that
+token, after every alternative listed before it has been tried. That is
+where leanCoP's candidate loop reaches the blocked candidate and asserts
+pathlim. Under cut a closed goal's remaining alternatives are discarded,
+tokens included, so a blocked candidate listed after the one that closed
+the goal does not count, as in leanCoP. Exhaustion without the flag is a
+fixed point: a deeper bound frees only candidates the search does not
+reach, so it would replay the iteration. leanCoP's comp(N) switches to
+complete mode at depth N by mutating the options, cut and scut off, which
+is why ``_exhaustion_status`` can rely on them afterwards.
 """
 
 from __future__ import annotations
@@ -48,7 +54,6 @@ class OnlineIDAgent(OnlineDFSAgent):
         )
         if not actions.path_limit_hits:
             return actions.ordered()
-        self._path_limit_hit = True
         stream: list[Action | TraceToken] = list(
             actions.start + actions.factorization + actions.reduction
         )
@@ -60,6 +65,11 @@ class OnlineIDAgent(OnlineDFSAgent):
             stream.append(action)
         stream.extend(_PATH_LIMIT_HIT for _ in hits)
         return tuple(stream)
+
+    def _reach(self, token: TraceToken) -> None:
+        if token == _PATH_LIMIT_HIT:
+            self._path_limit_hit = True
+        super()._reach(token)
 
     def _next_iteration(self) -> bool:
         options = self.options

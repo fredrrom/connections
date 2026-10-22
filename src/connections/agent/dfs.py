@@ -109,7 +109,7 @@ class OnlineDFSAgent(Agent):
                 self._alternatives[goal_id] = alternatives
             while alternatives and isinstance(head := alternatives[0], TraceToken):
                 del alternatives[0]
-                trace(trace_logger, head.event)
+                self._reach(head)
             exposed = tuple(
                 action
                 for action in alternatives
@@ -130,6 +130,11 @@ class OnlineDFSAgent(Agent):
 
     def _next_iteration(self) -> bool:
         return False
+
+    def _reach(self, token: TraceToken) -> None:
+        """The search has reached a token's position: every alternative
+        listed before it has been tried."""
+        trace(trace_logger, token.event)
 
     def _actions_for_goal(
         self, state: State, goal_id: int

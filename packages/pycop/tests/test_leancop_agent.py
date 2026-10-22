@@ -112,6 +112,59 @@ def test_depth_ladder_traces_pathlim(tmp_path, caplog):
     assert "pathlim" in caplog.messages
 
 
+# The goal ~g(a) has two candidates in leanCoP's order: the ground unit g(a),
+# which closes it at any depth, then s(X) => g(X), which the bound blocks at
+# depth 1. The goal ~h has none, so no iteration succeeds.
+BLOCKED_AFTER_SUCCESS = """
+fof(ga, axiom, g(a)).
+fof(sg, axiom, ![X]: (s(X) => g(X))).
+fof(goal, conjecture, (g(a) & h)).
+"""
+
+# Here the blocked candidate comes first, ahead of the ground clause t => g(a).
+BLOCKED_BEFORE_SUCCESS = """
+fof(sg, axiom, ![X]: (s(X) => g(X))).
+fof(tg, axiom, (t => g(a))).
+fof(t, axiom, t).
+fof(goal, conjecture, (g(a) & h)).
+"""
+
+
+def _trace(tmp_path, caplog, text, settings):
+    caplog.set_level(TRACE_LEVEL, logger="connections.trace")
+    result = _run(tmp_path, text, settings)
+    return result, caplog.messages
+
+
+def test_cut_does_not_deepen_for_a_blocked_candidate_it_never_reaches(
+    tmp_path, caplog
+):
+    # The ground unit closes ~g(a) and the cut discards the blocked candidate
+    # unreached, so the iteration is a fixed point. Expected: leanCoP 2.1's
+    # trace, which stops after one iteration.
+    result, events = _trace(tmp_path, caplog, BLOCKED_AFTER_SUCCESS, ["cut"])
+    assert events == ["start", "extension", "cut", "backtrack"]
+    assert result.szs_status is SZSStatus.GAVE_UP
+
+
+def test_cut_deepens_for_a_blocked_candidate_it_reaches(tmp_path, caplog):
+    result, events = _trace(tmp_path, caplog, BLOCKED_BEFORE_SUCCESS, ["cut"])
+    assert events == (
+        "start pathlim_hit extension extension cut cut backtrack pathlim "
+        "start extension backtrack extension extension cut cut backtrack"
+    ).split()
+    assert result.szs_status is SZSStatus.GAVE_UP
+
+
+def test_without_cut_backtracking_reaches_the_blocked_candidate(tmp_path, caplog):
+    result, events = _trace(tmp_path, caplog, BLOCKED_AFTER_SUCCESS, [])
+    assert events == (
+        "start extension backtrack pathlim_hit backtrack pathlim "
+        "start extension backtrack extension backtrack backtrack"
+    ).split()
+    assert result.szs_status is SZSStatus.COUNTER_SATISFIABLE
+
+
 def test_scut_restricts_the_start_and_traces(tmp_path, caplog):
     caplog.set_level(TRACE_LEVEL, logger="connections.trace")
     result = _run(tmp_path, PROVABLE, ["scut", "cut"])
