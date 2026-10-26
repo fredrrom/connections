@@ -4,8 +4,7 @@ from typing import Any, cast
 
 from connections.syntax.formula import Atom, Function
 from connections.constraints.term_resolution import (
-    occurs_check,
-    resolve_ref,
+    Resolution,
     same_term_ref,
     variable_key,
 )
@@ -28,7 +27,7 @@ from connections.constraints.term_unification import (
 
 
 def unify_terms(
-    bindings: dict[TermSubstitutionVariable, TermReference],
+    resolution: Resolution,
     *,
     older: TermSubstitutionLiteral | TermSubstitutionInputTerm,
     older_instance: int | None,
@@ -50,6 +49,7 @@ def unify_terms(
     else:
         equations = [(older_value, older_instance, newer_value, newer_instance)]
 
+    bindings = resolution.bindings
     pending_bindings: dict[TermSubstitutionVariable, TermReference] = {}
 
     while equations:
@@ -57,14 +57,12 @@ def unify_terms(
         if same_term_ref(older_term, older_inst, newer_term, newer_inst):
             continue
 
-        older_resolved, older_resolved_inst = resolve_ref(
-            bindings,
+        older_resolved, older_resolved_inst = resolution.resolve(
             older_term,
             older_inst,
             pending_bindings,
         )
-        newer_resolved, newer_resolved_inst = resolve_ref(
-            bindings,
+        newer_resolved, newer_resolved_inst = resolution.resolve(
             newer_term,
             newer_inst,
             pending_bindings,
@@ -86,12 +84,11 @@ def unify_terms(
                 if (
                     not is_variable(older_resolved)
                     and not is_ground(older_resolved)
-                    and occurs_check(
-                        bindings,
+                    and resolution.occurs(
                         newer_key,
                         older_resolved,
-                        instance_id=older_resolved_inst,
-                        pending_bindings=pending_bindings,
+                        older_resolved_inst,
+                        pending_bindings,
                     )
                 ):
                     return False, ()
@@ -115,12 +112,11 @@ def unify_terms(
             if (
                 not is_variable(newer_resolved)
                 and not is_ground(newer_resolved)
-                and occurs_check(
-                    bindings,
+                and resolution.occurs(
                     older_key,
                     newer_resolved,
-                    instance_id=newer_resolved_inst,
-                    pending_bindings=pending_bindings,
+                    newer_resolved_inst,
+                    pending_bindings,
                 )
             ):
                 return False, ()

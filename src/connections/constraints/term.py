@@ -16,9 +16,8 @@ from connections.constraints.term_types import (
     TermSubstitutionVariable,
 )
 from connections.constraints.term_resolution import (
+    Resolution,
     bindings_to_dict as _bindings_to_dict,
-    equal_term_refs as _equal_term_refs,
-    occurs_check as _occurs_check,
     resolve as _resolve,
     substitute_literal as _substitute_literal,
     substitute_term as _substitute_term,
@@ -48,6 +47,14 @@ class TermSubstitution:
         self._literal_cache: dict[
             tuple[TermSubstitutionLiteral, int | None], LiteralCacheEntry
         ] = {}
+        self._resolution = Resolution(self.bindings, self.revision)
+
+    def resolution(self) -> Resolution:
+        """The bindings at this revision, with what they resolve to."""
+        resolution = self._resolution
+        if resolution.revision != self.revision:
+            resolution = self._resolution = Resolution(self.bindings, self.revision)
+        return resolution
 
     @staticmethod
     def unifiable_from_empty(
@@ -80,7 +87,7 @@ class TermSubstitution:
         newer: TermSubstitutionLiteral | TermSubstitutionInputTerm,
     ) -> tuple[bool, tuple[TermBinding, ...]]:
         return unify_terms(
-            self.bindings,
+            self.resolution(),
             older=older,
             older_instance=None,
             newer=newer,
@@ -96,7 +103,7 @@ class TermSubstitution:
         newer_instance: int | None,
     ) -> tuple[bool, tuple[TermBinding, ...]]:
         return unify_terms(
-            self.bindings,
+            self.resolution(),
             older=older,
             older_instance=older_instance,
             newer=newer,
@@ -176,13 +183,7 @@ class TermSubstitution:
         *,
         instance_id: int | None = None,
     ) -> bool:
-        return _occurs_check(
-            self.bindings,
-            var,
-            term,
-            pending_bindings=pending_bindings,
-            instance_id=instance_id,
-        )
+        return self.resolution().occurs(var, term, instance_id, pending_bindings)
 
     def equal(
         self, left: TermSubstitutionLiteral, right: TermSubstitutionLiteral
@@ -202,8 +203,7 @@ class TermSubstitution:
         right: TermSubstitutionLiteral,
         right_instance: int | None,
     ) -> bool:
-        return left.polarity == right.polarity and _equal_term_refs(
-            self.bindings,
+        return left.polarity == right.polarity and self.resolution().equal(
             left.atom,
             left_instance,
             right.atom,
@@ -228,8 +228,7 @@ class TermSubstitution:
         right: TermSubstitutionLiteral,
         right_instance: int | None,
     ) -> bool:
-        return left.polarity != right.polarity and _equal_term_refs(
-            self.bindings,
+        return left.polarity != right.polarity and self.resolution().equal(
             left.atom,
             left_instance,
             right.atom,

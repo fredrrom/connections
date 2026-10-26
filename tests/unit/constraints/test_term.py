@@ -297,6 +297,44 @@ class TestTermSubstitution:
 
         assert sub.equal(left_literal, right_literal) is True
 
+    def test_equal_compares_deep_terms_through_binding_chains(self, symbols):
+        def nested(depth, leaf):
+            for _ in range(depth):
+                leaf = Function("f", (leaf,))
+            return leaf
+
+        sub = TermSubstitution()
+        chain = [Variable(f"V{i}") for i in range(20)]
+        sub.bind(
+            [
+                binding(variable, Function("f", (successor,)))
+                for variable, successor in zip(chain, chain[1:])
+            ]
+        )
+        sub.bind([binding(chain[-1], symbols["a"])])
+        left = Literal(atom=Atom("p", (chain[0],)), polarity=True)
+        with_a = Literal(atom=Atom("p", (nested(19, symbols["a"]),)), polarity=True)
+        with_b = Literal(atom=Atom("p", (nested(19, symbols["b"]),)), polarity=True)
+
+        assert sub.equal(left, with_a) is True
+        assert sub.equal(left, with_b) is False
+
+        sub.unbind([binding(chain[-1], symbols["a"])])
+        sub.bind([binding(chain[-1], symbols["b"])])
+
+        assert sub.equal(left, with_a) is False
+        assert sub.equal(left, with_b) is True
+
+    def test_unify_occurs_check_through_pending_binding(self, symbols):
+        sub = TermSubstitution()
+        older = Literal(atom=Atom("p", (symbols["X"], symbols["X"])), polarity=True)
+        newer = Literal(
+            atom=Atom("p", (Function("f", (symbols["Z"],)), symbols["Z"])),
+            polarity=False,
+        )
+
+        assert sub.unify(older=older, newer=newer) == (False, ())
+
     def test_complementary_checks_literals_under_substitution(self, symbols):
         sub = TermSubstitution()
         ok, bindings = sub.unify(older=symbols["X"], newer=symbols["a"])
