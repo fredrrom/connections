@@ -9,9 +9,10 @@ reports, per surface and per pair of rounds (matrix λ_m, tableau λ_t):
   its own;
 - the tie ceiling: the mean of 1/|tie class of the chosen candidate|, the
   best expected top-1 of any scorer of colours that breaks ties at random;
-- on the diagonal λ_m = λ_t, the across-state ceiling: decisions with the
-  same multiset of candidate colours get the same scores, so at most the
-  most frequent chosen colour of each such group can be right;
+- the across-state ceiling, on the diagonal λ_m = λ_t and along λ_m = R:
+  decisions with the same multiset of candidate colours get the same
+  scores, so at most the most frequent chosen colour of each such group can
+  be right, shared among its ties;
 - the separating radius: the fewest diagonal rounds after which the chosen
   candidate's colour is its own.
 
@@ -127,7 +128,7 @@ class AuditResult:
     grid: dict[tuple[str, str, int, int], _Cell] = field(
         default_factory=lambda: defaultdict(_Cell)
     )
-    groups: dict[tuple[str, str, int], dict[tuple[int, ...], Counter]] = field(
+    groups: dict[tuple[str, str, int, int], dict[tuple[int, ...], Counter]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(Counter))
     )
     radius: dict[tuple[str, str], Counter] = field(
@@ -148,10 +149,15 @@ class AuditResult:
                 cell.to_json()
             )
         ceiling: dict[str, Any] = {}
-        for (surface, subset, rounds), groups in sorted(self.groups.items()):
+        for (surface, subset, lm, lt), groups in sorted(self.groups.items()):
             total = sum(sum(counts.values()) for counts in groups.values())
-            best = sum(max(counts.values()) for counts in groups.values())
-            ceiling.setdefault(surface, {}).setdefault(subset, {})[str(rounds)] = {
+            # Decisions with one multiset of candidate colours get one ranking:
+            # at best the commonest chosen colour, shared by its ties.
+            best = sum(
+                max(n / key.count(colour) for colour, n in counts.items())
+                for key, counts in groups.items()
+            )
+            ceiling.setdefault(surface, {}).setdefault(subset, {})[f"{lm},{lt}"] = {
                 "decisions": total,
                 "groups": len(groups),
                 "majority_ceiling": best / total if total else None,
@@ -306,9 +312,10 @@ def _decision(
             if lm == lt:
                 unique_on_diagonal.append(tie_size == 1)
                 tie_on_diagonal.append(tie_size)
+            if lm == lt or lm == rounds:
                 key = tuple(sorted(colours))
                 for subset in subsets:
-                    result.groups[(surface, subset, lm)][key][colours[chosen]] += 1
+                    result.groups[(surface, subset, lm, lt)][key][colours[chosen]] += 1
         if lm == rounds and "depth" in hidden:
             # A goal seen in several states counts once per colour it has.
             goal_ids = list(decision.state.tableau.goals)
