@@ -28,6 +28,15 @@ from scorer.decisions import (
     write_store,
 )
 from scorer.graphs import CURRENT, M0, matrix_tier
+from scorer.invariance import (
+    TRANSFORMS,
+    InvarianceResult,
+    check,
+    current_network,
+    identity,
+    swap_arguments,
+    transform,
+)
 from scorer.refinement import CURRENT_NETWORK, M0_NETWORK, Mirror, Refiner
 from scorer.surfaces import SURFACES
 
@@ -191,3 +200,66 @@ def test_examples_replay_without_error(name: str) -> None:
         lambda: _fresh(closed.matrix), proof_steps(closed), PROFILE.options
     )
     assert all("error" not in entry for entry in summary.values()), summary
+
+
+@pytest.mark.parametrize("name", TRANSFORMS)
+def test_renaming_and_reordering_change_no_colour_and_no_score(name: str) -> None:
+    closed, _ = _proof("transitivity.p")
+    steps = proof_steps(closed)
+    result = InvarianceResult()
+    check(
+        closed.matrix,
+        steps,
+        transform(closed.matrix, name, seed=3),
+        PROFILE.options,
+        spec=CURRENT,
+        refiner=Refiner(CURRENT_NETWORK),
+        rounds=3,
+        start=PROFILE.options.start,
+        score=current_network(0, PROFILE.options.start),
+        result=result,
+    )
+    assert result.decisions > 0
+    assert result.colour_mismatches == 0
+    assert result.max_score_difference < 1e-5
+
+
+SWAPPABLE = (
+    "fof(a1, axiom, ![X,Y] : (p(f(X,Y)) => q(X))).\n"
+    "fof(a2, axiom, ![X,Y] : (p(f(Y,X)) => r(X))).\n"
+    "fof(a3, axiom, p(f(a,b))).\n"
+    "fof(a4, axiom, q(b) => q(a)).\n"
+    "fof(goal, conjecture, q(a)).\n"
+)
+
+
+def test_argument_swap_is_seen_with_exact_positions(tmp_path: Path) -> None:
+    # Added positions still reach a term by the round trip through an
+    # argument that has one parent, so they may see the swap too, but never
+    # where exact positions do not: exact refinement is the finer one.
+    path = tmp_path / "swap.p"
+    path.write_text(SWAPPABLE, encoding="utf-8")
+    closed, _, _ = find_proof(
+        Problem(path), PROFILE, step_limit=1000, timeout_seconds=None
+    )
+    assert closed is not None
+    steps = proof_steps(closed)
+    swapped = identity(swap_arguments(closed.matrix, "f"), "swap")
+    changed = {}
+    for mirror in (CURRENT_NETWORK, M0_NETWORK):
+        result = InvarianceResult()
+        check(
+            closed.matrix,
+            steps,
+            swapped,
+            PROFILE.options,
+            spec=M0,
+            refiner=Refiner(mirror),
+            rounds=4,
+            start=PROFILE.options.start,
+            score=None,
+            result=result,
+        )
+        changed[mirror.name] = result.colour_mismatches
+    assert changed[M0_NETWORK.name] > 0
+    assert changed[CURRENT_NETWORK.name] <= changed[M0_NETWORK.name]

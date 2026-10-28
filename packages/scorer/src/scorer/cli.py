@@ -96,6 +96,17 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--splits", nargs="+", default=["train", "validation"])
     run.add_argument("--limit", type=int, default=None)
     run.add_argument("--out", type=Path, required=True)
+
+    inv = commands.add_parser(
+        "invariance", help="Renaming, reordering and the argument swap."
+    )
+    inv.add_argument("store", type=Path)
+    inv.add_argument(
+        "--problems", type=int, default=100, help="Sampled training proofs."
+    )
+    inv.add_argument("--seed", type=int, default=0)
+    inv.add_argument("--rounds", type=int, default=4)
+    inv.add_argument("--out", type=Path, required=True)
     return parser
 
 
@@ -106,6 +117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _collect(args)
     if args.command == "verify":
         return _verify(args)
+    if args.command == "invariance":
+        return _invariance(args)
     return _audit(args)
 
 
@@ -245,6 +258,81 @@ def _audit(args: argparse.Namespace) -> int:
     }
     (Path(args.out) / "run.json").write_text(
         json.dumps(meta, indent=2) + "\n", encoding="utf-8"
+    )
+    return 0
+
+
+def _invariance(args: argparse.Namespace) -> int:
+    import random
+
+    from scorer.invariance import (
+        TRANSFORMS,
+        InvarianceResult,
+        binary_symbols,
+        check,
+        current_network,
+        identity,
+        swap_arguments,
+        transform,
+    )
+    from scorer.refinement import Refiner
+
+    store = read_store(args.store)
+    chosen = profile(store.meta["settings"])
+    start = chosen.options.start
+    proofs = [r for r in store.proofs(("train",))]
+    random.Random(args.seed).shuffle(proofs)
+    sample = proofs[: args.problems]
+    # Each pairing of a graph with the mirror of its network, and the
+    # network itself for the current graph.
+    setups = {
+        "M0/m0-net": (GRAPHS["M0"], MIRRORS["m0-net"], None),
+        "current/current-net": (
+            GRAPHS["current"],
+            MIRRORS["current-net"],
+            current_network(args.seed, start),
+        ),
+    }
+    report: dict[str, dict[str, object]] = {}
+    for label, (spec, mirror, score) in setups.items():
+        refiner = Refiner(mirror)
+        for name in (*TRANSFORMS, "swap"):
+            result = InvarianceResult()
+            problems = 0
+            for index, record in enumerate(sample):
+                assert record.steps is not None
+                matrix = build_state(
+                    store.problem(record), matrix_options=chosen.matrix
+                ).matrix
+                if name == "swap":
+                    symbols = binary_symbols(matrix)
+                    if not symbols:
+                        continue
+                    t = identity(swap_arguments(matrix, symbols[0]), "swap")
+                else:
+                    t = transform(matrix, name, args.seed + index)
+                check(
+                    matrix,
+                    record.steps,
+                    t,
+                    chosen.options,
+                    spec=spec,
+                    refiner=refiner,
+                    rounds=args.rounds,
+                    start=start,
+                    score=score,
+                    result=result,
+                )
+                problems += 1
+            report.setdefault(label, {})[name] = {
+                "problems": problems,
+                **result.to_json(),
+            }
+            logger.info("%s %s: %s", label, name, report[label][name])
+    args.out.mkdir(parents=True, exist_ok=True)
+    meta = {"store": str(args.store), "rounds": args.rounds, "provenance": provenance()}
+    (args.out / "invariance.json").write_text(
+        json.dumps({"meta": meta, "results": report}, indent=2) + "\n", encoding="utf-8"
     )
     return 0
 
