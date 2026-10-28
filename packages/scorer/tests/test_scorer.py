@@ -27,7 +27,8 @@ from scorer.decisions import (
     replay_summary,
     write_store,
 )
-from scorer.graphs import CURRENT, M0, matrix_tier
+from scorer.graphs import CURRENT, M0, matrix_tier, tableau_tier
+from scorer.symmetry import symmetric
 from scorer.invariance import (
     TRANSFORMS,
     InvarianceResult,
@@ -263,3 +264,34 @@ def test_argument_swap_is_seen_with_exact_positions(tmp_path: Path) -> None:
         changed[mirror.name] = result.colour_mismatches
     assert changed[M0_NETWORK.name] > 0
     assert changed[CURRENT_NETWORK.name] <= changed[M0_NETWORK.name]
+
+
+def _first_decision(tmp_path: Path, text: str):
+    path = tmp_path / "sym.p"
+    path.write_text(text, encoding="utf-8")
+    closed, _, _ = find_proof(
+        Problem(path), PROFILE, step_limit=1000, timeout_seconds=None
+    )
+    assert closed is not None
+    tier = matrix_tier(closed.matrix, M0)
+    found = []
+
+    def visit(decision: Decision) -> None:
+        if decision.index == 0:
+            found.append(tableau_tier(decision.state, tier, M0, decision.actions))
+
+    replay(_fresh(closed.matrix), proof_steps(closed), "id", PROFILE.options, visit)
+    return tier, found[0]
+
+
+def test_symmetric_extensions_are_recognised(tmp_path: Path) -> None:
+    # The matrix is leanCoP's: the conjecture p(X) is the start clause and
+    # the axioms are negated, so the first decision is the extension into
+    # -p(a) or -p(b), which are interchangeable until q(a) tells a from b.
+    text = "fof(a1, axiom, p(a)).\nfof(a2, axiom, p(b)).\nfof(c, conjecture, ?[X] : p(X)).\n"
+    tier, tableau = _first_decision(tmp_path, text)
+    assert [c[0] for c in tableau.candidates] == ["extension", "extension"]
+    assert symmetric(tier, tableau, *tableau.candidates)
+    tier, tableau = _first_decision(tmp_path, text + "fof(a3, axiom, q(a)).\n")
+    assert [c[0] for c in tableau.candidates] == ["extension", "extension"]
+    assert not symmetric(tier, tableau, *tableau.candidates)

@@ -47,6 +47,7 @@ from scorer.graphs import (
     tableau_tier,
 )
 from scorer.refinement import Mirror, Refiner
+from scorer.symmetry import symmetric
 
 
 @dataclass(slots=True)
@@ -133,6 +134,9 @@ class AuditResult:
         default_factory=lambda: defaultdict(Counter)
     )
     derivability: _Derivability = field(default_factory=_Derivability)
+    symmetry: dict[tuple[str, str], Counter] = field(
+        default_factory=lambda: defaultdict(Counter)
+    )
     rows: list[dict[str, Any]] = field(default_factory=list)
     problems: int = 0
     seconds: float = 0.0
@@ -181,6 +185,12 @@ class AuditResult:
             "across_state": ceiling,
             "radius": radius,
             "derivability": self.derivability.to_json(),
+            # Of the decisions never separated: ties every rival of which is
+            # an automorphic image (True) or not (False).
+            "never_separated": {
+                f"{surface}/{subset}": {str(k): v for k, v in counts.items()}
+                for (surface, subset), counts in sorted(self.symmetry.items())
+            },
         }
 
 
@@ -278,6 +288,7 @@ def _decision(
     chosen = decision.chosen_index
     subsets = ("all", "contested") if decision.contested else ("all",)
     unique_on_diagonal: list[bool] = []
+    final_colours: list[int] = []
     tie_on_diagonal: list[int] = []
     for lm in range(rounds + 1):
         goal_colours = refiner.tableau_colours(
@@ -290,6 +301,8 @@ def _decision(
             tie_size = sum(1 for colour in colours if colour == colours[chosen])
             for subset in subsets:
                 result.grid[(surface, subset, lm, lt)].add(tie_size == 1, tie_size)
+            if lm == lt == rounds:
+                final_colours = colours
             if lm == lt:
                 unique_on_diagonal.append(tie_size == 1)
                 tie_on_diagonal.append(tie_size)
@@ -318,6 +331,22 @@ def _decision(
     )
     for subset in subsets:
         result.radius[(surface, subset)][radius] += 1
+    symmetry = None
+    if radius is None:
+        # Never separated: is every tied rival the image of the chosen
+        # candidate under an automorphism of the observation?
+        candidates = tableau.candidates
+        rivals = [
+            index
+            for index, colour in enumerate(final_colours)
+            if colour == final_colours[chosen] and index != chosen
+        ]
+        symmetry = all(
+            symmetric(tier, tableau, candidates[chosen], candidates[index])
+            for index in rivals
+        )
+        for subset in subsets:
+            result.symmetry[(surface, subset)][symmetry] += 1
     kinds = [action_kind(action) for action in decision.actions]
     result.rows.append(
         {
@@ -331,6 +360,7 @@ def _decision(
             "goals": len(tableau.labels),
             "radius": radius,
             "ties": tie_on_diagonal,
+            "symmetric": symmetry,
         }
     )
 
