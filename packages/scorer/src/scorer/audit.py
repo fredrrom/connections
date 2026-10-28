@@ -72,28 +72,48 @@ class _Cell:
 
 @dataclass(slots=True)
 class _Derivability:
-    """Per (quantity, round): colour -> the value seen, or None once mixed."""
+    """Per (quantity, round): colour classes and the values seen in each.
+
+    A quantity can be computed from λ-round colours only if it is constant
+    on every class. The check is vacuous where classes are single nodes, so
+    the share of nodes in classes of two or more is reported beside it.
+    Nodes are counted once: a goal seen in many states is one node.
+    """
 
     values: dict[tuple[str, int], dict[int, int | None]] = field(
         default_factory=lambda: defaultdict(dict)
     )
-    nodes: Counter = field(default_factory=Counter)
+    sizes: dict[tuple[str, int], Counter] = field(
+        default_factory=lambda: defaultdict(Counter)
+    )
+    seen: set[tuple[str, int, Any]] = field(default_factory=set)
 
-    def add(self, quantity: str, round_index: int, colour: int, value: int) -> None:
+    def add(
+        self, quantity: str, round_index: int, colour: int, value: int, node: Any
+    ) -> None:
+        identity = (quantity, round_index, node)
+        if identity in self.seen:
+            return
+        self.seen.add(identity)
         table = self.values[(quantity, round_index)]
-        self.nodes[(quantity, round_index)] += 1
-        seen = table.get(colour, value)
-        table[colour] = seen if seen == value else None
+        self.sizes[(quantity, round_index)][colour] += 1
+        previous = table.get(colour, value)
+        table[colour] = previous if previous == value else None
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for (quantity, round_index), table in sorted(self.values.items()):
-            mixed = sum(1 for value in table.values() if value is None)
+            sizes = self.sizes[(quantity, round_index)]
+            nodes = sum(sizes.values())
+            mixed = [c for c, value in table.items() if value is None]
+            shared = sum(n for n in sizes.values() if n > 1)
             out.setdefault(quantity, {})[str(round_index)] = {
+                "nodes": nodes,
                 "classes": len(table),
-                "mixed_classes": mixed,
-                "nodes": self.nodes[(quantity, round_index)],
-                "derivable": mixed == 0,
+                "mixed_classes": len(mixed),
+                "nodes_in_mixed": sum(sizes[c] for c in mixed),
+                "nodes_in_shared_classes": shared,
+                "constant_on_classes": not mixed,
             }
         return out
 
@@ -190,7 +210,7 @@ def audit(
         matrix = build_state(store.problem(record), matrix_options=chosen.matrix).matrix
         tier = matrix_tier(matrix, spec, start)
         matrix_colours = refiner.matrix_colours(tier, rounds)
-        _matrix_derivability(result, tier, matrix_colours, hidden)
+        _matrix_derivability(result, tier, matrix_colours, hidden, record.problem)
         for surface in surfaces:
 
             def visit(decision: Decision, surface: str = surface) -> None:
@@ -225,6 +245,7 @@ def _matrix_derivability(
     tier: MatrixTier,
     colours: list[list[int]],
     hidden: Sequence[str],
+    problem: str,
 ) -> None:
     for quantity in hidden:
         node_type = FEATURES[quantity]
@@ -236,7 +257,7 @@ def _matrix_derivability(
             value = tier.quantities[node][quantity]
             for round_index, round_colours in enumerate(colours):
                 result.derivability.add(
-                    quantity, round_index, round_colours[node], value
+                    quantity, round_index, round_colours[node], value, (problem, node)
                 )
 
 
@@ -276,11 +297,21 @@ def _decision(
                 for subset in subsets:
                     result.groups[(surface, subset, lm)][key][colours[chosen]] += 1
         if lm == rounds and "depth" in hidden:
+            # A goal seen in several states counts once per colour it has.
+            goal_ids = list(decision.state.tableau.goals)
             for round_index, round_colours in enumerate(goal_colours):
                 for goal_index, colour in enumerate(round_colours):
                     node = len(tier) + goal_index
                     result.derivability.add(
-                        "depth", round_index, colour, tableau.quantities[node]["depth"]
+                        "depth",
+                        round_index,
+                        colour,
+                        tableau.quantities[node]["depth"],
+                        (
+                            problem,
+                            decision.state.tableau.goals[goal_ids[goal_index]].address,
+                            colour,
+                        ),
                     )
     radius = next(
         (index for index, unique in enumerate(unique_on_diagonal) if unique), None
