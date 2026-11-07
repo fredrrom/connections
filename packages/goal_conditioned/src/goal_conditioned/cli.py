@@ -71,7 +71,8 @@ AGENT_NAMES = {
     "id": "pi_id",
     "dfs": "pi_dfs",
     "all-actions": "pi_markov",
-    "markov": "pi_markov_narrow",
+    "markov": "pi_markov",
+    "first-goal": "pi_first_goal",
 }
 
 

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from connections.agent import Agent, AgentOptions, OnlineDFSAgent
+from connections.agent import Agent, AgentOptions, MarkovAgent, OnlineDFSAgent
 from connections.environment.actions import Action, ApplyAction, UndoAction
 from connections.environment.dynamics import Dynamics
 from connections.environment.rules import Extension
@@ -16,7 +16,7 @@ from connections.interaction.rollout import rollout
 from connections.syntax.matrix import Clause, Matrix
 
 from imitation.critic import ObservationContext, ProofCloningCritic
-from imitation.performance import AllActionsMarkovAgent, PerformanceRecipe
+from imitation.performance import PerformanceRecipe
 from imitation.records import Example, choicepoint_key
 from imitation.representation.schema import ACTION_KINDS
 
@@ -29,7 +29,7 @@ CONTEXT = ObservationContext("toy.p", round_index=0)
 
 
 def all_actions() -> PerformanceRecipe:
-    return PerformanceRecipe(agent_class=AllActionsMarkovAgent, options=AgentOptions())
+    return PerformanceRecipe(agent_class=MarkovAgent, options=AgentOptions())
 
 
 def dfs() -> PerformanceRecipe:
@@ -471,7 +471,7 @@ def random_runs(seeds: range, steps: int = 60):
                 RunRelabellingCritic(all_actions(), scheme="corrective"),
                 RunRelabellingCritic(all_actions(), scheme="own-action"),
             )
-            agent = AllActionsMarkovAgent(
+            agent = MarkovAgent(
                 lambda _state, actions: generator.choice(list(actions)), AgentOptions()
             )
             state = State(matrix=matrix, tableau=Tableau())

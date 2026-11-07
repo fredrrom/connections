@@ -4,6 +4,17 @@
 
 Initial prover-loop release.
 
+### Changed
+
+- `MarkovAgent` is the paper's memoryless policy: it shows the whole surface
+  A(s), every apply action of every fringe goal and then the undos. It used to
+  show only the first fringe goal that had actions, with no undo, while its
+  docstring and the paper said A(s); the whole-surface agent lived in
+  `imitation` as `AllActionsMarkovAgent`. That name remains as an alias, and
+  datasets keep their surface key. The narrow agent is `FirstGoalAgent`
+  (surface `first-goal`). Runs recorded before this change with surface
+  `markov` used the narrow agent.
+
 ### Fixed
 
 - A step budget counts actions, not percepts. The rollout checked the budget

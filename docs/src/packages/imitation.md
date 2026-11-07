@@ -36,8 +36,9 @@ candidate sequence the chooser was shown, in order; replay and inference
 agree because both build their agents from the same recipe, and a dataset
 refuses to mix `surface_key`s. Search agents are stateful, so every episode
 gets a fresh performance element built from the frozen round model;
-`AllActionsMarkovAgent` widens the surface to the whole of A(s), undos
-included, for the memoryless policy that can learn to backtrack.
+`MarkovAgent` shows the whole of A(s), undos included, for the
+memoryless policy that can learn to backtrack (`AllActionsMarkovAgent`, its
+old name here, remains as an alias, and its surface key is unchanged).
 
 The critic judges observed states against the standard, and it receives
 them through the front door: the rollout contract calls the agent at every

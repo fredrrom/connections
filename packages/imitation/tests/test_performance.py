@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from connections.agent import AgentStatus, MarkovAgent, OnlineDFSAgent
+from connections.agent import AgentStatus, FirstGoalAgent, MarkovAgent, OnlineDFSAgent
 from connections.environment.actions import ApplyAction, UndoAction
 from connections.environment.dynamics import Dynamics
 from connections.interaction.rollout import rollout
@@ -15,7 +15,7 @@ from connections.interaction.strategy import MatrixOptions
 
 from conftest import REPO_ROOT
 
-from imitation.performance import AllActionsMarkovAgent, ModelChooser
+from imitation.performance import ModelChooser
 from imitation.representation.preprocess import GraphPreprocessor
 from imitation.representation.schema import GraphInput
 
@@ -97,7 +97,7 @@ def test_an_out_of_range_index_raises_rather_than_wraps(tmp_path):
 
 def test_the_wide_surface_lists_every_apply_action_then_undos_newest_first():
     state = _socrates_state()
-    agent = AllActionsMarkovAgent(_chooser(_FirstIndexModel()))
+    agent = MarkovAgent(_chooser(_FirstIndexModel()))
 
     first = agent(state)
     assert isinstance(first, ApplyAction)
@@ -109,7 +109,7 @@ def test_the_wide_surface_lists_every_apply_action_then_undos_newest_first():
         seen.extend(actions)
         return actions[0]
 
-    AllActionsMarkovAgent(recording)(state)
+    MarkovAgent(recording)(state)
     apply_part = [a for a in seen if isinstance(a, ApplyAction)]
     undo_part = [a for a in seen if isinstance(a, UndoAction)]
     assert seen == apply_part + undo_part, "undos come after every apply action"
@@ -126,7 +126,7 @@ def test_the_wide_surface_lists_every_apply_action_then_undos_newest_first():
 
 def test_the_wide_surface_agent_reports_closure_and_exhaustion():
     state = _socrates_state()
-    agent = AllActionsMarkovAgent(lambda s, a: a[0])
+    agent = MarkovAgent(lambda s, a: a[0])
     attempt = rollout(state, agent, step_limit=100)
     assert attempt.status is AgentStatus.CLOSED, "first-choice closes socrates"
 
@@ -139,7 +139,7 @@ def test_the_wide_surface_agent_reports_closure_and_exhaustion():
         applies = [a for a in actions if isinstance(a, ApplyAction)]
         return applies[0] if applies else actions[0]
 
-    hopeless = AllActionsMarkovAgent(no_undo)
+    hopeless = MarkovAgent(no_undo)
     result = rollout(unprovable, hopeless, step_limit=100)
     assert result.status in (AgentStatus.GAVE_UP, None), (
         "no proof exists: the agent gives up or the budget ends the attempt"
@@ -150,11 +150,11 @@ def test_the_wide_surface_agent_reports_closure_and_exhaustion():
 @pytest.mark.parametrize(
     "make_agent",
     [
-        lambda choose: MarkovAgent(choose),
+        lambda choose: FirstGoalAgent(choose),
         lambda choose: OnlineDFSAgent(choose),
-        lambda choose: AllActionsMarkovAgent(choose),
+        lambda choose: MarkovAgent(choose),
     ],
-    ids=["markov", "dfs", "all-actions"],
+    ids=["first-goal", "dfs", "markov"],
 )
 def test_a_scripted_model_proves_socrates_inside_each_agent(make_agent):
     state = _socrates_state()

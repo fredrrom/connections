@@ -425,7 +425,7 @@ def identity(run: Run) -> dict[str, str]:
     if critic in CRITIC_SCHEMES:
         found["scheme"] = CRITIC_SCHEMES[str(critic)]
     surface = settings.get("surface")
-    if surface == "all-actions" or surface in ("dfs", "id"):
+    if surface in SURFACE_NAMES:
         found["surface"] = SURFACE_NAMES[str(surface)]
     if settings:
         changed = []

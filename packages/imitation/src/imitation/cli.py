@@ -20,7 +20,7 @@ from pathlib import Path
 
 import torch
 
-from connections.agent import MarkovAgent, OnlineDFSAgent, OnlineIDAgent
+from connections.agent import FirstGoalAgent, MarkovAgent, OnlineDFSAgent, OnlineIDAgent
 from connections.corpora import workspace_root
 from connections.interaction.run import Problem
 
@@ -34,7 +34,6 @@ from imitation.experiment import (
 )
 from imitation.learning.trainer import SupervisedLearner, TrainingConfig
 from imitation.model import GraphModelConfig
-from imitation.performance import AllActionsMarkovAgent
 from imitation.profile import add_profile_arguments, profile_from_args, recipe
 from imitation.provenance import provenance
 from imitation.records import write_examples
@@ -44,7 +43,8 @@ SURFACES = {
     "id": OnlineIDAgent,
     "dfs": OnlineDFSAgent,
     "markov": MarkovAgent,
-    "all-actions": AllActionsMarkovAgent,
+    "all-actions": MarkovAgent,
+    "first-goal": FirstGoalAgent,
 }
 
 

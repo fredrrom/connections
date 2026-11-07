@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from connections.agent import AgentOptions, OnlineDFSAgent, OnlineIDAgent
+from connections.agent import AgentOptions, MarkovAgent, OnlineDFSAgent, OnlineIDAgent
 from connections.environment.actions import ApplyAction
 from connections.environment.dynamics import Dynamics
 from connections.environment.state import State
@@ -26,7 +26,7 @@ from imitation.critic import (
 )
 from imitation.learning import trainer
 from imitation.learning.trainer import SupervisedLearner, TrainingConfig
-from imitation.performance import AllActionsMarkovAgent, PerformanceRecipe
+from imitation.performance import PerformanceRecipe
 from imitation.records import choicepoint_key, weighted
 from imitation.representation.schema import ACTION_KINDS
 
@@ -131,7 +131,7 @@ def test_the_wide_surface_shows_backtracks_alongside_the_proof_path():
             Clause((_lit("q", neg=True),)),
         )
     )
-    recipe = PerformanceRecipe(agent_class=AllActionsMarkovAgent)
+    recipe = PerformanceRecipe(agent_class=MarkovAgent)
     choices = replay_proof(recipe=recipe, closed_state=_closed_state(matrix))
 
     assert choices, "undo candidates make later steps real decisions"
@@ -172,7 +172,7 @@ def test_the_replay_follows_the_order_in_which_the_proof_was_made():
     _apply_clause(state, left, clause_idx=3)
     assert state.tableau.root.closed
 
-    recipe = PerformanceRecipe(agent_class=AllActionsMarkovAgent)
+    recipe = PerformanceRecipe(agent_class=MarkovAgent)
     choices = replay_proof(recipe=recipe, closed_state=state)
 
     assert [choice.proof_step_index for choice in choices] == [2, 4, 3]
@@ -206,7 +206,7 @@ def _two_orders_of_one_proof() -> tuple[State, State]:
 
 def _wide_critic(*states: State) -> ProofCloningCritic:
     critic = ProofCloningCritic(
-        recipe=PerformanceRecipe(agent_class=AllActionsMarkovAgent)
+        recipe=PerformanceRecipe(agent_class=MarkovAgent)
     )
     for state in states:
         critic.observe(state, ObservationContext(problem_path="two_orders.p"))

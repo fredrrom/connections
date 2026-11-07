@@ -15,10 +15,10 @@ from connections.agent import (
     Agent,
     AgentOptions,
     Chooser,
+    MarkovAgent,
     OnlineDFSAgent,
     OnlineIDAgent,
 )
-from imitation.performance import AllActionsMarkovAgent
 
 SURFACES: tuple[str, ...] = ("id", "dfs", "all")
 
@@ -42,7 +42,7 @@ def surface_agent(
     if surface == "dfs":
         return OnlineDFSAgent(choose, options)
     if surface == "all":
-        return AllActionsMarkovAgent(choose, options)
+        return MarkovAgent(choose, options)
     raise ValueError(f"unknown surface {surface!r}; expected one of {SURFACES}")
 
 

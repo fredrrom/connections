@@ -4,9 +4,8 @@ A learned agent is a different chooser. ``ModelChooser`` preprocesses the
 candidates it is shown, asks the model for an index, and returns that
 candidate -- composed into ``MarkovAgent``, ``OnlineDFSAgent`` or
 ``OnlineIDAgent`` it makes each of them a learned performance element
-without subclassing. ``AllActionsMarkovAgent`` is the one agent this
-package defines directly: the whole surface A(s), undo included, for the
-memoryless policy that can learn to backtrack.
+without subclassing. ``MarkovAgent`` shows the whole surface A(s), undo
+included, for the memoryless policy that can learn to backtrack.
 """
 
 from __future__ import annotations
@@ -15,9 +14,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from connections.agent import Agent, AgentOptions, AgentStatus, Chooser
-from connections.environment.actions import Action, UndoAction
-from connections.environment.dynamics import Dynamics
+from connections.agent import Agent, AgentOptions, Chooser, MarkovAgent
+from connections.environment.actions import Action
 from connections.environment.state import State
 
 from imitation.representation.preprocess import GraphPreprocessor
@@ -55,44 +53,13 @@ class ModelChooser:
         return actions[index]
 
 
-class AllActionsMarkovAgent(Agent):
-    """The memoryless agent over the whole surface A(s).
-
-    Candidates are every apply action of every fringe goal, in fringe and
-    rule order, then one undo per standing rule application, newest first.
-    Backtracking is a candidate like any other, which is what lets a learned
-    chooser predict it; the agent itself keeps no memory at all.
-    """
-
-    def __init__(self, choose: Chooser, options: AgentOptions | None = None) -> None:
-        super().__init__(options)
-        self.choose = choose
-
-    def __call__(self, state: State) -> Action | None:
-        if state.tableau.root.closed:
-            self.status = AgentStatus.CLOSED
-            return None
-        apply_actions = tuple(
-            action
-            for goal in state.fringe
-            for action in Dynamics.apply_actions(
-                state,
-                goal,
-                factorization=self.options.factorization,
-                start=self.options.start,
-                regularity=self.options.regularity,
-            ).ordered()
-        )
-        undo_actions = tuple(
-            UndoAction(application_id)
-            for application_id in sorted(state.tableau.rule_applications, reverse=True)
-        )
-        actions = apply_actions + undo_actions
-        if not actions:
-            self.status = AgentStatus.GAVE_UP
-            return None
-        self.status = AgentStatus.SEARCHING
-        return self.choose(state, actions)
+# The whole-surface agent lived here as ``AllActionsMarkovAgent`` until it
+# moved to connections as ``MarkovAgent``. The alias keeps pickled recipes
+# loading. The surface key keeps the old name, so datasets recorded on this
+# surface stay compatible, and the narrow agent's old key (``MarkovAgent``,
+# now ``FirstGoalAgent``) can never match it.
+AllActionsMarkovAgent = MarkovAgent
+_SURFACE_NAMES: dict[object, str] = {MarkovAgent: "AllActionsMarkovAgent"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +99,10 @@ class PerformanceRecipe:
         options = self.options
         return "/".join(
             (
-                getattr(self.agent_class, "__qualname__", repr(self.agent_class)),
+                _SURFACE_NAMES.get(
+                    self.agent_class,
+                    getattr(self.agent_class, "__qualname__", repr(self.agent_class)),
+                ),
                 f"cut={options.cut}",
                 f"scut={options.scut}",
                 f"comp={options.comp}",
