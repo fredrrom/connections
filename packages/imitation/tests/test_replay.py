@@ -64,13 +64,31 @@ def test_a_fully_forced_proof_replays_and_yields_no_training_signal():
     matrix = Matrix(
         (
             Clause((_lit("p"),)),
+            Clause((_lit("p", neg=True), _lit("q"))),
+            Clause((_lit("q", neg=True), _lit("r"))),
+            Clause((_lit("r", neg=True),)),
+        )
+    )
+    choices = replay_proof(recipe=_dfs_recipe(), closed_state=_closed_state(matrix))
+    assert choices == (), "forced moves carry no decision, so nothing is recorded"
+
+
+def test_sibling_goals_are_one_decision_taken_in_proof_order():
+    """The goals of a clause copy are shown together, so which to close
+    first is a decision; replay takes the order the proof was made in."""
+    matrix = Matrix(
+        (
+            Clause((_lit("p"),)),
             Clause((_lit("p", neg=True), _lit("q"), _lit("r"))),
             Clause((_lit("q", neg=True),)),
             Clause((_lit("r", neg=True),)),
         )
     )
     choices = replay_proof(recipe=_dfs_recipe(), closed_state=_closed_state(matrix))
-    assert choices == (), "forced moves carry no decision, so nothing is recorded"
+    assert len(choices) == 1, "q and r are open together once, then r is forced"
+    (choice,) = choices
+    assert choice.model_input.metadata["action_count"] == 2
+    assert choice.chosen_index == 0, "the first chooser closed q first"
 
 
 def test_a_reduction_step_replays_as_the_chosen_candidate():

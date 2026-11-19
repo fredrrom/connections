@@ -290,14 +290,14 @@ action -- as agent subclasses, each taking a chooser:
 
 ```python
 MarkovAgent(choose, options)                # no memory: choose over A(s)
-OnlineDFSAgent(choose, options)             # untried alternatives per goal
+OnlineDFSAgent(choose, options)             # the top goal frame; untried alternatives per selected goal
 OnlineIDAgent(choose, options)              # alternatives plus the depth ladder
 ```
 
 | internal state -- what `A(s, μ)` exposes | chooser -- among what it exposed |
 |---|---|
 | none (markov) | pycop's `first` |
-| per-goal alternatives (DFS) | learned scorer |
+| the alternatives of every goal in the top goal frame, or a reopened goal's untried ones (DFS) | learned scorer |
 | alternatives plus depth ladder (ID) | |
 
 leanCoP is pycop's `leancop_agent`: `OnlineIDAgent` with the `first`
