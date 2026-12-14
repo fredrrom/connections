@@ -105,6 +105,11 @@ class DepthFirst:
             bound=1 if self.settings.iterative_deepening else None,
         )
 
+    def tableau(self, state: DfsState) -> Tableau:
+        """The projection to the tableau."""
+
+        return state.tableau
+
     def enabled(self, state: DfsState) -> list[Step]:
         """The steps from the state.
 

@@ -55,6 +55,11 @@ class SymmetricClosure:
 
         return Tableau(self.matrix, self.settings)
 
+    def tableau(self, tableau: Tableau) -> Tableau:
+        """The projection to the tableau: the state is the tableau."""
+
+        return tableau
+
     def enabled(self, tableau: Tableau) -> list[Step]:
         """Every step from the tableau: the inferences, then the undos."""
 
