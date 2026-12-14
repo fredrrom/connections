@@ -8,6 +8,7 @@ from connections.problem.clausify.translate import (
     clausify,
 )
 from connections.syntax.logic import Domain, Logic
+from connections.problem.deep import call_with_deep_stack
 from connections.problem.matrix import Matrix
 from connections.trace_logging import TRACE_LEVEL, clausification_trace_logger, trace
 
@@ -24,6 +25,11 @@ def matrix_from_file(
 ) -> Matrix:
     """Load a matrix from a source file using the native parser and translator.
 
+    Parsing and clausification run on a deep stack
+    (``connections.problem.deep``), so that a problem with thousands of
+    axioms is limited by time and memory only, not by Python's recursion
+    limit.
+
     The returned matrix carries its logic/domain stamp: they are part of omega's
     identity, since they parameterize admissibility and the accepting set.
     """
@@ -36,14 +42,18 @@ def matrix_from_file(
 
     if clausification_trace_logger.isEnabledFor(TRACE_LEVEL):
         trace(clausification_trace_logger, "%s", "matrix.from_file.start")
-    parsed = parse_tptp_file(path, source_roots=resolved_source_file_dirs)
-    matrix = clausify(
-        parsed,
-        translation=translation,
-        reorder=reorder,
-        mark_conjecture=mark_conjecture,
-        logic=logic,
-    )
+
+    def build() -> Matrix:
+        parsed = parse_tptp_file(path, source_roots=resolved_source_file_dirs)
+        return clausify(
+            parsed,
+            translation=translation,
+            reorder=reorder,
+            mark_conjecture=mark_conjecture,
+            logic=logic,
+        )
+
+    matrix = call_with_deep_stack(build)
     matrix.logic = logic
     matrix.domain = domain
     if clausification_trace_logger.isEnabledFor(TRACE_LEVEL):
