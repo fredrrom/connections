@@ -12,10 +12,10 @@ import tempfile
 from typing import Any, Literal, Sequence
 
 
-from connections.clausification import matrix_from_file
+from connections.problem.clausify import matrix_from_file
 from connections.syntax.formula import Function, Prefix, Term, Variable
 from connections.syntax.logic import Domain, Logic
-from connections.syntax.matrix import Clause, Literal as MatrixLiteral
+from connections.problem.matrix import Clause, Literal as MatrixLiteral
 from pycop.settings_codec import LeancopSettingsCodec
 from pycop.runs import select_problem_paths
 from pycop.parity.run_status_check import ReferenceProver

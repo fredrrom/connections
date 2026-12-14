@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from connections.syntax.formula import Atom, Function, Term, Variable
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 
 from imitation.representation.schema import arg_position_bucket
 

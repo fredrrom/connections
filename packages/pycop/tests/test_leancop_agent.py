@@ -21,7 +21,7 @@ from connections.interaction import (
     rollout,
     run_schedule,
 )
-from connections.syntax.matrix import Matrix, Clause
+from connections.problem.matrix import Matrix, Clause
 from connections.trace_logging import TRACE_LEVEL
 from pycop.leancop import first, leancop_agent
 from pycop.settings_codec import LeancopSettingsCodec

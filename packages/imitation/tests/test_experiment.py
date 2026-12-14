@@ -12,7 +12,7 @@ from connections.interaction.rollout import rollout
 from connections.interaction.run import Problem, build_state
 from connections.interaction.strategy import MatrixOptions
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 from conftest import EITHER_VIA_P, EITHER_VIA_R
 

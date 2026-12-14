@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, TypeGuard, cast
 
 from connections.syntax.formula import Atom, Function, Prefix, Term, Variable
-from connections.syntax.matrix import Literal
+from connections.problem.matrix import Literal
 from connections.constraints.term_types import (
     ScopedTerm,
     ScopedVariable,

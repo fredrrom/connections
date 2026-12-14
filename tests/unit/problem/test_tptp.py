@@ -15,7 +15,7 @@ from connections.syntax.formula import (
     Not,
     Or,
 )
-from connections.parsing.tptp.parser import (
+from connections.problem.tptp.parser import (
     E_INCLUDE_NOT_FOUND,
     E_NON_FOF_INCLUDED,
     E_NON_FOF_TOPLEVEL,
@@ -23,8 +23,8 @@ from connections.parsing.tptp.parser import (
     parse_tptp,
     parse_tptp_file,
 )
-from connections.parsing.tptp.grammar import PARSER
-from connections.parsing.tptp.transformer import StmtCNF, StmtFOF, StmtInclude, StmtQMF
+from connections.problem.tptp.grammar import PARSER
+from connections.problem.tptp.transformer import StmtCNF, StmtFOF, StmtInclude, StmtQMF
 
 
 def test_grammar_module_parses_minimal_inputs():

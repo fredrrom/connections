@@ -66,7 +66,7 @@ from connections.environment.dynamics import Dynamics
 from connections.environment.rules import Extension, Factorization, Reduction, Rule
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 
 from imitation.critic import ObservationContext, ProofCloningCritic, proof_identities
 from imitation.performance import PerformanceRecipe

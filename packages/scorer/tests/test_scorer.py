@@ -10,7 +10,7 @@ from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.interaction.run import Problem
 from connections.syntax.formula import Atom, Function, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 from imitation.profile import profile
 from imitation.representation.matrix import matrix_graph
 

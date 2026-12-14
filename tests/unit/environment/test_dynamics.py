@@ -1,5 +1,5 @@
 from connections.syntax.formula import Atom, Function, Prefix, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 from connections.environment.actions import ApplyAction, UndoAction
 from connections.environment.dynamics import Dynamics
 from connections.environment.rules import Extension, Reduction, Start

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 from connections.agent import AgentOptions, AgentStatus, OnlineDFSAgent
 
 

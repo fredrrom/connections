@@ -7,7 +7,7 @@ from typing import Any
 
 TRACE_LEVEL = 5
 TRACE_LOGGER_NAME = "connections.trace"
-CLAUSIFICATION_TRACE_LOGGER_NAME = "connections.clausification_trace"
+CLAUSIFICATION_TRACE_LOGGER_NAME = "connections.problem.clausify_trace"
 
 _trace_event_sink: Callable[[str], None] | None = None
 

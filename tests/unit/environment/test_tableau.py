@@ -1,5 +1,5 @@
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 from connections.environment.state import State
 from connections.environment.rules import Extension, Reduction, Start
 from connections.environment.tableau import Tableau

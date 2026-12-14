@@ -1,5 +1,5 @@
-from connections.clausification.files import matrix_from_file
-from connections.clausification.translate import (
+from connections.problem.clausify.files import matrix_from_file
+from connections.problem.clausify.translate import (
     ClausificationTranslationMode,
     StartClausesMode,
     clausify,

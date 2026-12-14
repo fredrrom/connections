@@ -4,7 +4,7 @@ from typing import Any
 
 import connections.interaction.run as run_module
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 from connections.interaction.szs import SZSStatus
 from connections.interaction.truncation import Truncation
 from connections.agent import (

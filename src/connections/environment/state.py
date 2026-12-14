@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_left
 from typing import TYPE_CHECKING
 
-from connections.syntax.matrix import Literal, SignedPredicateSymbol
+from connections.problem.matrix import Literal, SignedPredicateSymbol
 from connections.constraints import ConstraintDelta, ConstraintStore
 from connections.environment.rules import (
     Extension,
@@ -15,7 +15,7 @@ from connections.environment.rules import (
 from connections.environment.tableau import RuleApplication, Tableau, TableauNode
 
 if TYPE_CHECKING:
-    from connections.syntax.matrix import Matrix
+    from connections.problem.matrix import Matrix
 
 
 class State:

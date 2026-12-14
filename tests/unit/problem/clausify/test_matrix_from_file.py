@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from connections.clausification import matrix_from_file
-from connections.syntax.matrix import Matrix, SignedPredicateSymbol
-from connections.parsing.tptp.parser import TPTPParseError
+from connections.problem.clausify import matrix_from_file
+from connections.problem.matrix import Matrix, SignedPredicateSymbol
+from connections.problem.tptp.parser import TPTPParseError
 from connections.environment.dynamics import start_clause_ids
 from connections.trace_logging import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
 

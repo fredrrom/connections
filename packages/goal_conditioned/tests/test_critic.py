@@ -5,7 +5,7 @@ from __future__ import annotations
 from connections.agent import AgentOptions, OnlineDFSAgent
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.syntax.matrix import Clause, Matrix
+from connections.problem.matrix import Clause, Matrix
 
 from imitation.critic import ObservationContext
 from imitation.performance import PerformanceRecipe

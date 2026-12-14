@@ -8,7 +8,7 @@ from connections.environment.dynamics import Dynamics
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 
 def _lit(name: str, *, neg: bool = False) -> Literal:

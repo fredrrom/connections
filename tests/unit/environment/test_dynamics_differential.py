@@ -33,7 +33,7 @@ from connections.environment.rules import (
 from connections.environment.state import State
 from connections.environment.tableau import Tableau, TableauNode
 from connections.syntax.formula import Atom, Function, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 FACTORIZATION_MODES: tuple[FactorizationMode, ...] = ("equal", "unify")
 REGULARITY_MODES: tuple[RegularityMode, ...] = ("leancop", "path", "branch")

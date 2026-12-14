@@ -69,7 +69,7 @@ from connections.environment.dynamics import Dynamics
 from connections.environment.rules import RegularityMode, Extension, Factorization, Reduction, Rule, Start
 from connections.environment.state import State
 from connections.environment.tableau import RuleApplication, Tableau
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 
 @dataclass(frozen=True, slots=True)

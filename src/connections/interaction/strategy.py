@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import math
 from typing import Any, Generic, TypeVar
 
-from connections.clausification import ClausificationTranslationMode
+from connections.problem.clausify import ClausificationTranslationMode
 from connections.agent import Agent
 
 StrategyT = TypeVar("StrategyT")

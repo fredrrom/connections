@@ -8,8 +8,8 @@ from lark import UnexpectedInput
 from lark.exceptions import UnexpectedToken
 
 from connections.syntax.formula import And, Formula, Impl
-from connections.parsing.tptp.grammar import PARSER
-from connections.parsing.tptp.transformer import (
+from connections.problem.tptp.grammar import PARSER
+from connections.problem.tptp.transformer import (
     StmtCNF,
     StmtFOF,
     StmtFormula,

@@ -9,7 +9,7 @@ from connections.environment.actions import UndoAction
 from connections.environment.dynamics import Dynamics
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.syntax.matrix import Clause, Matrix
+from connections.problem.matrix import Clause, Matrix
 
 from imitation.critic import ObservationContext
 from imitation.performance import PerformanceRecipe

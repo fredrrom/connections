@@ -17,14 +17,12 @@ from connections.syntax.formula import (
     Variable,
 )
 from connections.syntax.logic import Domain, Logic
-from connections.syntax.matrix import Clause, Literal, Matrix
 
 __all__ = [
     "Not",
     "And",
     "Atom",
     "Box",
-    "Clause",
     "Diamond",
     "Domain",
     "Eq",
@@ -33,9 +31,7 @@ __all__ = [
     "Function",
     "Iff",
     "Impl",
-    "Literal",
     "Logic",
-    "Matrix",
     "Or",
     "Prefixed",
     "Prefix",

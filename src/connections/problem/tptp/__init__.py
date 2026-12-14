@@ -1,4 +1,4 @@
-from connections.parsing.tptp.parser import (
+from connections.problem.tptp.parser import (
     E_INCLUDE_CYCLE,
     E_INCLUDE_NOT_FOUND,
     E_NON_FOF_INCLUDED,
@@ -10,7 +10,7 @@ from connections.parsing.tptp.parser import (
     parse_tptp,
     parse_tptp_file,
 )
-from connections.parsing.tptp.transformer import (
+from connections.problem.tptp.transformer import (
     IncludeOptionals,
     Stmt,
     StmtCNF,

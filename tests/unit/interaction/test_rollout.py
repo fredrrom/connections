@@ -14,7 +14,7 @@ from connections.interaction.records import Rollout
 from connections.interaction.truncation import Truncation
 from connections.interaction.rollout import rollout
 from connections.syntax.formula import Atom
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 from tests.unit.interaction.test_run import _non_theorem_matrix
 

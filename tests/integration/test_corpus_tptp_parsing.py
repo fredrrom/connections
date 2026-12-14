@@ -3,13 +3,13 @@ from pathlib import Path
 import pytest
 
 from connections.syntax.formula import And, Eq, Exists, Forall, Impl, Not
-from connections.parsing.tptp.parser import (
+from connections.problem.tptp.parser import (
     E_NON_FOF_TOPLEVEL,
     TPTPParseError,
     parse_tptp,
     parse_tptp_file,
 )
-from connections.parsing.tptp.transformer import StmtFOF, StmtInclude, TptpFile
+from connections.problem.tptp.transformer import StmtFOF, StmtInclude, TptpFile
 
 
 def _formula_contains(formula, target_types):

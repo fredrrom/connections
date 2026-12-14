@@ -40,8 +40,7 @@ nav:
   - API reference:
     - Overview: reference/index.md
     - syntax: reference/syntax.md
-    - parsing: reference/parsing.md
-    - clausification: reference/clausification.md
+    - problem: reference/problem.md
     - constraints: reference/constraints.md
     - environment: reference/environment.md
     - agent: reference/agent.md

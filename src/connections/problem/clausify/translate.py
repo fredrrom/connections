@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal as TypingLiteral, Sequence
 
 from connections.trace_logging import TRACE_LEVEL, clausification_trace_logger, trace
-from connections.clausification.conversion import (
+from connections.problem.clausify.conversion import (
     cnf_formula_to_literals as _cnf_formula_to_literals,
     dnf,
     free_variables_for_literals as _free_variables_for_literals,
@@ -12,7 +12,7 @@ from connections.clausification.conversion import (
     prefixed_dnf as _prefixed_dnf,
     prefixed_mat as _prefixed_mat,
 )
-from connections.clausification.equality import add_equality_axioms
+from connections.problem.clausify.equality import add_equality_axioms
 from connections.syntax.formula import (
     And,
     Atom,
@@ -32,7 +32,7 @@ from connections.syntax.formula import (
     Term,
     Variable,
 )
-from connections.clausification.formula_ops import (
+from connections.problem.clausify.formula_ops import (
     contains_modal_formula,
     substitute_variable,
     univar,
@@ -43,9 +43,9 @@ from connections.syntax.logic import (
     MODAL_LOGICS,
     normalize_logic,
 )
-from connections.syntax.matrix import Clause, ClauseRole, Literal, Matrix
-from connections.clausification.reorder import mreorder_items
-from connections.parsing.tptp.parser import ParsedTPTPDocument
+from connections.problem.matrix import Clause, ClauseRole, Literal, Matrix
+from connections.problem.clausify.reorder import mreorder_items
+from connections.problem.tptp.parser import ParsedTPTPDocument
 
 ClausificationTranslationMode = TypingLiteral["default", "def", "nodef"]
 StartClausesMode = TypingLiteral["positive", "conjecture"]
@@ -84,7 +84,7 @@ def make_matrix_from_document(
     mark_conjecture: bool = False,
     logic: str = "classical",
 ) -> Matrix:
-    from connections.parsing.tptp.transformer import StmtCNF
+    from connections.problem.tptp.transformer import StmtCNF
 
     _trace(
         "clausification.document.start",
@@ -157,7 +157,7 @@ def make_matrix_from_cnf_statements(
     *,
     reorder: int = 0,
 ) -> Matrix:
-    from connections.parsing.tptp.transformer import StmtCNF
+    from connections.problem.tptp.transformer import StmtCNF
 
     _trace(
         "clausification.cnf.start",

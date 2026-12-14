@@ -3,12 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
-from connections.clausification.translate import (
+from connections.problem.clausify.translate import (
     ClausificationTranslationMode,
     clausify,
 )
 from connections.syntax.logic import Domain, Logic
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 from connections.trace_logging import TRACE_LEVEL, clausification_trace_logger, trace
 
 
@@ -32,7 +32,7 @@ def matrix_from_file(
         Path(directory).resolve() for directory in source_file_dirs
     )
 
-    from connections.parsing.tptp.parser import parse_tptp_file
+    from connections.problem.tptp.parser import parse_tptp_file
 
     if clausification_trace_logger.isEnabledFor(TRACE_LEVEL):
         trace(clausification_trace_logger, "%s", "matrix.from_file.start")

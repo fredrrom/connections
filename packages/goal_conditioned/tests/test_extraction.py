@@ -9,7 +9,7 @@ from connections.environment.rules import Extension, Reduction, Rule, Start
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.syntax.formula import Atom, Function, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 from goal_conditioned.extraction import closed_subtableau_roots, extract_task
 

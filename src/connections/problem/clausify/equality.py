@@ -19,7 +19,7 @@ from connections.syntax.formula import (
     Term,
     Variable,
 )
-from connections.clausification.formula_ops import combine_with_and
+from connections.problem.clausify.formula_ops import combine_with_and
 
 
 def add_equality_axioms(formula: Formula) -> Formula:

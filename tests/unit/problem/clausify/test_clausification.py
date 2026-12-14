@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from connections.clausification import clausify
-from connections.clausification.conversion import mat, prefixed_dnf, prefixed_mat
+from connections.problem.clausify import clausify
+from connections.problem.clausify.conversion import mat, prefixed_dnf, prefixed_mat
 from connections.syntax.formula import (
     And,
     Atom,
@@ -19,8 +19,8 @@ from connections.syntax.formula import (
     Prefix,
     Variable,
 )
-from connections.syntax.matrix import Matrix
-from connections.parsing.tptp.parser import parse_tptp_file
+from connections.problem.matrix import Matrix
+from connections.problem.tptp.parser import parse_tptp_file
 from connections.trace_logging import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
 
 

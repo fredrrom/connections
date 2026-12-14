@@ -13,7 +13,7 @@ from connections.environment.rules import Extension
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
 from connections.interaction.rollout import rollout
-from connections.syntax.matrix import Clause, Matrix
+from connections.problem.matrix import Clause, Matrix
 
 from imitation.critic import ObservationContext, ProofCloningCritic
 from imitation.performance import PerformanceRecipe

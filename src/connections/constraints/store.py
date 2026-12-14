@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from connections.syntax.formula import Function, Prefix, Term, Variable
-from connections.syntax.matrix import Literal
+from connections.problem.matrix import Literal
 from connections.constraints.delta import (
     ConstraintDelta,
     FreeVariableReference,

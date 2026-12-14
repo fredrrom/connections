@@ -8,7 +8,7 @@ from connections.agent import AgentOptions, OnlineDFSAgent
 from connections.environment.rules import Factorization, Rule, Start
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.syntax.matrix import Clause, Matrix
+from connections.problem.matrix import Clause, Matrix
 
 from imitation.critic import replay_proof
 from imitation.performance import PerformanceRecipe

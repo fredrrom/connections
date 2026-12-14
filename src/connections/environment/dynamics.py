@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
-from connections.syntax.matrix import Clause, Literal
+from connections.problem.matrix import Clause, Literal
 from connections.constraints import FreeVariableReference
 from connections.environment.actions import Action, ApplyAction, ApplyActions, UndoAction
 from connections.environment.rules import (
@@ -16,7 +16,7 @@ from connections.environment.rules import (
     Start,
 )
 from connections.environment.state import State
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 from connections.environment.tableau import TableauNode
 from connections.trace_logging import trace, trace_logger
 

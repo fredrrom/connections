@@ -15,7 +15,7 @@ from connections.syntax.formula import (
     Term,
     Variable,
 )
-from connections.syntax.matrix import Literal
+from connections.problem.matrix import Literal
 
 
 def cnf_formula_to_literals(formula: Formula) -> tuple[Literal, ...]:

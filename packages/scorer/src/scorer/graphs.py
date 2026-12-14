@@ -26,7 +26,7 @@ from connections.environment.dynamics import start_clause_ids
 from connections.environment.rules import Extension, Factorization, Reduction, Start
 from connections.environment.state import State
 from connections.syntax.formula import Atom, Function, Term, Variable
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 
 MATRIX_TYPES: tuple[str, ...] = ("symbol", "clause", "literal", "term", "var")
 

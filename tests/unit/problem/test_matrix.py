@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from connections.syntax.formula import Atom, Function, Prefix, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix, SignedPredicateSymbol
+from connections.problem.matrix import Clause, Literal, Matrix, SignedPredicateSymbol
 from connections.environment.dynamics import start_clause_ids
 
 

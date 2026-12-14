@@ -31,9 +31,9 @@ from connections.environment.actions import Action, ApplyAction, UndoAction
 from connections.environment.rules import Extension, Factorization, Reduction, Start
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.clausification.conversion import free_variables_for_literals
+from connections.problem.clausify.conversion import free_variables_for_literals
 from connections.syntax.formula import Atom, Function, Term, Variable
-from connections.syntax.matrix import Clause, Literal, Matrix
+from connections.problem.matrix import Clause, Literal, Matrix
 
 from scorer.decisions import Decision, Step, replay
 from scorer.graphs import GraphSpec, matrix_tier, tableau_tier

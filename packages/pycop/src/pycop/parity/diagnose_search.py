@@ -9,13 +9,13 @@ import time
 from typing import Any, Sequence, cast
 
 
-from connections.clausification import matrix_from_file
+from connections.problem.clausify import matrix_from_file
 from connections.constraints.prefix import prefix_equations_satisfiable
 from connections.constraints.prefix_types import PrefixEquation
 from connections.constraints.term import TermBinding
 from connections.syntax.formula import Prefix
 from connections.syntax.logic import Domain, Logic
-from connections.syntax.matrix import Clause, Literal
+from connections.problem.matrix import Clause, Literal
 from connections.agent.base import AgentStatus
 from connections.interaction.truncation import Truncation
 from connections.interaction.szs import to_szs_status

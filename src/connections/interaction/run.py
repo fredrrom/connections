@@ -28,9 +28,9 @@ from typing import Any, Generic, TypeVar
 from connections.agent import Agent
 from connections.environment.state import State
 from connections.environment.tableau import Tableau
-from connections.clausification import matrix_from_file
+from connections.problem.clausify import matrix_from_file
 from connections.syntax.logic import Domain, Logic
-from connections.syntax.matrix import Matrix
+from connections.problem.matrix import Matrix
 from connections.interaction.records import Result, StrategyResult
 from connections.interaction.rollout import rollout
 from connections.interaction.strategy import (
