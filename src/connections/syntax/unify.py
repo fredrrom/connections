@@ -138,6 +138,20 @@ class Bindings:
             return ("?", copy, term)
         return (term.symbol, tuple(self.resolve(arg, copy) for arg in term.args))
 
+    def free_keys(self, term: Term, copy: Copy) -> set[Key]:
+        """The unbound variables the term stands on under the bindings."""
+
+        found: set[Key] = set()
+        stack: list[Bound] = [(term, copy)]
+        while stack:
+            next_term, next_copy = stack.pop()
+            current, current_copy = self.walk(next_term, next_copy)
+            if isinstance(current, Variable):
+                found.add((current_copy, current))
+                continue
+            stack.extend((arg, current_copy) for arg in current.args)
+        return found
+
     @classmethod
     def from_equations(cls, equations: Iterable[Equation]) -> Bindings | None:
         """The most general unifier of the equations, built from nothing."""
