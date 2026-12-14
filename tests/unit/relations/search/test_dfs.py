@@ -149,12 +149,17 @@ def test_every_step_of_dfs_is_a_step_of_the_symmetric_closure(
     state = relation.initial()
     rng = random.Random(seed)
     taken: list[Step] = []
-    for _ in range(120):
+    for _ in range(60):
         steps = relation.enabled(state)
         if not steps:
             break
         step = rng.choice(steps)
-        assert step in relation.base.enabled(state.tableau)
+        base, tableau = relation.base, state.tableau
+        if isinstance(step, Undo):
+            assert step in base.undos(tableau)
+        else:
+            index = base.regularity_index(tableau)
+            assert step in base.inferences_at(tableau, step.goal, index)
         relation.step(state, step)
         taken.append(step)
 

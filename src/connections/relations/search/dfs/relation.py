@@ -74,6 +74,8 @@ class DfsState:
     complete: bool = False
     stopped: bool = False
     rounds: int = 1
+    version: int = 0
+    cached: tuple[int, object] | None = None
 
     @property
     def success(self) -> bool:
@@ -129,6 +131,7 @@ class DepthFirst:
         options = self._options(state)
         if step not in options.steps:
             raise ValueError(f"{step} is not enabled")
+        state.version += 1
         if isinstance(step, Undo):
             if options.forced_by is not None:
                 state.pruned |= options.pruned_at.get(options.forced_by, False)
@@ -182,6 +185,17 @@ class DepthFirst:
     # The steps offered.
 
     def _options(self, state: DfsState) -> _Options:
+        """The steps offered, computed once per state (``version``)."""
+
+        if state.cached is not None and state.cached[0] == state.version:
+            cached = state.cached[1]
+            assert isinstance(cached, _Options)
+            return cached
+        options = self._compute_options(state)
+        state.cached = (state.version, options)
+        return options
+
+    def _compute_options(self, state: DfsState) -> _Options:
         if state.stopped or not state.frames:
             return _Options([], {}, None)
         tableau = state.tableau
@@ -227,7 +241,9 @@ class DepthFirst:
     def _settle(self, state: DfsState) -> None:
         settled = self._settled(state)
         for name in ("frames", "bound", "pruned", "complete", "stopped", "rounds"):
-            setattr(state, name, getattr(settled, name))
+            if getattr(state, name) != getattr(settled, name):
+                setattr(state, name, getattr(settled, name))
+                state.version += 1
 
     def _settled(self, state: DfsState) -> DfsState:
         tableau = state.tableau

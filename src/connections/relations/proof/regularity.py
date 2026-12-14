@@ -31,17 +31,17 @@ def regular(tableau: Tableau) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class RegularityIndex:
-    """What the regularity check of one tableau needs, computed once per state.
+    """The repetitions a tableau could still come to have, once per state.
 
-    ``occurrences``: for each unbound variable, the nodes whose term stands
-    on it. ``forms``: each node's literal under the substitution, as a
-    hashable value (two literals are the same exactly when their forms are
-    equal), and ``by_form`` the nodes of each form.
+    A pair of nodes on one branch with the same signed symbol can only come
+    to carry the same literal if the two literals still unify under the
+    substitution: more bindings never make non-unifiable terms equal. Those
+    pairs are kept, each with the unbound variables of its two literals.
+    This is Letz and Stenz's disequation constraints in another form: a pair
+    that cannot unify any more can never be violated and is left out.
     """
 
-    occurrences: dict[Key, list[Path]] = field(default_factory=dict)
-    forms: dict[Path, object] = field(default_factory=dict)
-    by_form: dict[object, list[Path]] = field(default_factory=dict)
+    pairs: list[tuple[Path, Path, frozenset[Key]]] = field(default_factory=list)
 
 
 def regular_after(
@@ -52,51 +52,45 @@ def regular_after(
 ) -> bool:
     """Letz and Stenz's regularity after a step, given it held before.
 
-    A branch can only come to hold a literal twice through a node the step
-    added, or through a node whose term stood on a variable the step bound:
-    the affected nodes. Their literals are taken again under the step's
-    bindings; a repeat is an affected node with the form of another node on
-    its branch, affected or not.
+    A repeat can only come from a node the step added, against a node above
+    it, or from a pair of ``index`` one of whose variables the step bound;
+    only those are compared, under the step's bindings.
     """
 
-    affected = set(new_nodes)
-    for key in bound:
-        affected.update(index.occurrences.get(key, ()))
-    groups: dict[object, list[Path]] = {}
-    for node in affected:
-        form = _form(tableau, node)
-        for other in index.by_form.get(form, ()):
-            if other not in affected and _on_one_branch(node, other):
+    for node in new_nodes:
+        symbol = tableau.literal(node).signed_symbol
+        for ancestor in tableau.ancestors(node):
+            if tableau.literal(
+                ancestor
+            ).signed_symbol == symbol and tableau.same_literal(node, ancestor):
                 return False
-        groups.setdefault(form, []).append(node)
-    for nodes in groups.values():
-        for i, node in enumerate(nodes):
-            for other in nodes[i + 1 :]:
-                if _on_one_branch(node, other):
-                    return False
+    bound = set(bound)
+    if bound:
+        for node, ancestor, keys in index.pairs:
+            if not keys.isdisjoint(bound) and tableau.same_literal(node, ancestor):
+                return False
     return True
 
 
 def regularity_index(tableau: Tableau) -> RegularityIndex:
-    """The index of the tableau's nodes for ``regular_after``."""
+    """The pairs on a branch that could still come to repeat a literal."""
 
     index = RegularityIndex()
+    bindings = tableau.bindings
     for node in tableau.nodes():
-        for key in tableau.bindings.free_keys(*tableau.term(node)):
-            index.occurrences.setdefault(key, []).append(node)
-        form = _form(tableau, node)
-        index.forms[node] = form
-        index.by_form.setdefault(form, []).append(node)
+        symbol = tableau.literal(node).signed_symbol
+        for ancestor in tableau.ancestors(node):
+            if tableau.literal(ancestor).signed_symbol != symbol:
+                continue
+            added = bindings.unify(tableau.term(node), tableau.term(ancestor))
+            if added is None:
+                continue
+            bindings.forget(added)
+            keys = bindings.free_keys(*tableau.term(node)) | bindings.free_keys(
+                *tableau.term(ancestor)
+            )
+            index.pairs.append((node, ancestor, frozenset(keys)))
     return index
-
-
-def _form(tableau: Tableau, node: Path) -> object:
-    return tableau.literal(node).polarity, tableau.bindings.resolve(*tableau.term(node))
-
-
-def _on_one_branch(left: Path, right: Path) -> bool:
-    shorter, longer = (left, right) if len(left) <= len(right) else (right, left)
-    return longer[: len(shorter)] == shorter
 
 
 def leancop_admits(tableau: Tableau, goal: Path) -> bool:
