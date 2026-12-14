@@ -80,20 +80,34 @@ class SymmetricClosure:
         """The enabled inferences, in leanCoP's order."""
 
         if not tableau.started:
-            return [
-                inference
-                for inference in (Start(clause) for clause in self._start_clauses())
-                if self._admissible(tableau, inference, {})
-            ]
-        index = occurrences(tableau) if self.settings.regularity == "letz" else {}
+            return self.inferences_at(tableau, ROOT, {})
+        index = self.regularity_index(tableau)
         found: list[Inference] = []
         for goal in tableau.open_goals():
-            found.extend(
-                inference
-                for inference in self._candidates(tableau, goal)
-                if self._admissible(tableau, inference, index)
-            )
+            found.extend(self.inferences_at(tableau, goal, index))
         return found
+
+    def regularity_index(self, tableau: Tableau) -> dict[Key, list[Path]]:
+        """What the regularity check of one tableau needs (``occurrences``)."""
+
+        return occurrences(tableau) if self.settings.regularity == "letz" else {}
+
+    def inferences_at(
+        self, tableau: Tableau, goal: Path, index: dict[Key, list[Path]]
+    ) -> list[Inference]:
+        """The enabled inferences at one open goal (the root: the starts)."""
+
+        if goal == ROOT:
+            candidates: list[Inference] = [
+                Start(clause) for clause in self._start_clauses()
+            ]
+        else:
+            candidates = self._candidates(tableau, goal)
+        return [
+            inference
+            for inference in candidates
+            if self._admissible(tableau, inference, index)
+        ]
 
     def _start_clauses(self) -> tuple[int, ...]:
         if self.settings.start == "conjecture":
