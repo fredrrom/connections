@@ -63,9 +63,10 @@ def one_row(
 ) -> dict[str, Any]:
     """Both matrices of one problem, their status, sizes and comparison.
 
-    leanCoP's matrix is built first, in its own process. Ours is built in
-    this process afterwards, under the memory limit (Linux only) and an
-    alarm, so that a failure of ours is recorded and not fatal.
+    leanCoP's matrix is built first, in its own process, with SWI-Prolog's
+    stack limit set to the memory limit. Ours is built in this process
+    afterwards, under the same memory limit (Linux only) and an alarm, so
+    that a failure of ours is recorded and not fatal.
     """
 
     case = MatrixParityCase(
@@ -76,7 +77,7 @@ def one_row(
         settings=tuple(settings),
     )
     reference, reference_side = _reference_side(
-        case, problem, swipl, timeout_seconds, source_dirs
+        case, problem, swipl, timeout_seconds, memory_mb, source_dirs
     )
     native, native_side = _native_side(
         case, problem, timeout_seconds, memory_mb, source_dirs
@@ -105,6 +106,7 @@ def _reference_side(
     problem: Path,
     swipl: str,
     timeout_seconds: float,
+    memory_mb: int | None,
     source_dirs: Sequence[str | Path],
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     start = time.monotonic()
@@ -115,6 +117,7 @@ def _reference_side(
             swipl=swipl,
             timeout_seconds=timeout_seconds,
             source_file_dirs=source_dirs,
+            stack_limit_mb=memory_mb,
         )
     except subprocess.TimeoutExpired:
         return None, _side("timeout", start)

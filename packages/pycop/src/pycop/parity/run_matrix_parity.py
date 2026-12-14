@@ -183,7 +183,7 @@ def native_matrix_dump(
         "normalized_matrix": "[" + ",".join(normalized_clauses) + "]",
         "normalized_clauses": normalized_clauses,
         "clause_count": len(clauses),
-        "literal_count": sum(len(clause) for clause in matrix.clauses),
+        "literal_count": sum(_reference_clause_literal_count(clause) for clause in clauses),
     }
 
 
@@ -194,9 +194,20 @@ def reference_matrix_dump(
     swipl: str,
     timeout_seconds: float,
     source_file_dirs: Sequence[str | Path] = (),
+    stack_limit_mb: int | None = None,
 ) -> dict[str, Any]:
+    """leanCoP's matrix of one problem, through its translator in SWI-Prolog.
+
+    ``stack_limit_mb`` sets SWI-Prolog's stack limit (its default is 1 GB),
+    so that the reference can be given the memory our side gets.
+    """
     completed = subprocess.run(
-        _reference_command(case, problem_path=problem_path, swipl=swipl),
+        _reference_command(
+            case,
+            problem_path=problem_path,
+            swipl=swipl,
+            stack_limit_mb=stack_limit_mb,
+        ),
         check=False,
         capture_output=True,
         env=_reference_env(source_file_dirs),
@@ -456,6 +467,7 @@ def _reference_command(
     *,
     problem_path: Path,
     swipl: str,
+    stack_limit_mb: int | None = None,
 ) -> list[str]:
     source = _reference_source(case.reference)
     compat_source = _prolog_atom(_swi_compatibility_source())
@@ -468,7 +480,8 @@ def _reference_command(
         f"consult({_prolog_atom(source)}),"
         f"{goal}"
     )
-    return [swipl, "-q", "-g", wrapped_goal, "-t", "halt"]
+    limit = [] if stack_limit_mb is None else [f"--stack-limit={stack_limit_mb}m"]
+    return [swipl, *limit, "-q", "-g", wrapped_goal, "-t", "halt"]
 
 
 def _reference_goal(case: MatrixParityCase, *, problem_path: Path) -> str:
@@ -529,7 +542,9 @@ def _parse_reference_matrix_output(output: str) -> dict[str, Any]:
         "normalized_matrix": "[" + ",".join(normalized_clauses) + "]",
         "normalized_clauses": normalized_clauses,
         "clause_count": len(clauses),
-        "literal_count": sum(_reference_clause_literal_count(clause) for clause in clauses),
+        "literal_count": sum(
+            _reference_clause_literal_count(clause) for clause in clauses
+        ),
     }
 
 
