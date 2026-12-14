@@ -17,7 +17,7 @@ from typing import Any, Literal, Sequence
 from connections.problem.clausify import matrix_from_file
 from connections.syntax.formula import Function, Prefix, Term, Variable
 from connections.syntax.logic import Domain, Logic
-from connections.problem.matrix import Clause, Literal as MatrixLiteral
+from connections.problem.matrix import Clause, Literal as MatrixLiteral, Matrix
 from pycop.settings_codec import LeancopSettingsCodec
 from pycop.runs import select_problem_paths
 from pycop.parity.run_status_check import ReferenceProver
@@ -165,9 +165,23 @@ def native_matrix_dump(
     problem_path: Path,
     source_file_dirs: Sequence[str | Path] = (),
 ) -> dict[str, Any]:
+    matrix = native_matrix(
+        case, problem_path=problem_path, source_file_dirs=source_file_dirs
+    )
+    return native_dump(matrix, case)
+
+
+def native_matrix(
+    case: MatrixParityCase,
+    *,
+    problem_path: Path,
+    source_file_dirs: Sequence[str | Path] = (),
+) -> Matrix:
+    """Our matrix of one problem under the case's settings."""
+
     strategy = LeancopSettingsCodec.from_tokens(list(case.settings))
     matrix_options = strategy.matrix
-    matrix = matrix_from_file(
+    return matrix_from_file(
         problem_path,
         translation=matrix_options.translation,
         reorder=matrix_options.reorder,
@@ -176,6 +190,11 @@ def native_matrix_dump(
         domain=case.domain,
         source_file_dirs=source_file_dirs,
     )
+
+
+def native_dump(matrix: Matrix, case: MatrixParityCase) -> dict[str, Any]:
+    """Our matrix printed as leanCoP's dump prints its matrices."""
+
     formatter = _NativeMatrixFormatter(nonclassical=case.logic != "classical")
     clauses = [formatter.clause(clause) for clause in matrix.clauses]
     normalized_clauses = _normalize_generated_names(clauses)
@@ -185,7 +204,9 @@ def native_matrix_dump(
         "normalized_matrix": "[" + ",".join(normalized_clauses) + "]",
         "normalized_clauses": normalized_clauses,
         "clause_count": len(clauses),
-        "literal_count": sum(_reference_clause_literal_count(clause) for clause in clauses),
+        "literal_count": sum(
+            _reference_clause_literal_count(clause) for clause in clauses
+        ),
     }
 
 
@@ -749,6 +770,8 @@ __all__ = [
     "build_parser",
     "main",
     "matrix_parity_row",
+    "native_dump",
+    "native_matrix",
     "native_matrix_dump",
     "reference_matrix_dump",
 ]

@@ -100,3 +100,34 @@ def test_clauses_are_compared_up_to_renaming_per_clause() -> None:
 
     assert _match(ours, theirs) == "identical"
     assert _match(ours, swapped) == "reordered"
+
+
+@needs_swipl
+def test_run_stores_our_matrices_with_a_manifest(tmp_path: Path) -> None:
+    corpus = tmp_path / "Problems" / "SYN"
+    corpus.mkdir(parents=True)
+    (corpus / "SYN000+1.p").write_text("fof(a,axiom,p).\nfof(c,conjecture,p).\n")
+    processed = tmp_path / "processed"
+
+    assert (
+        main(
+            [
+                "run",
+                "--root",
+                str(tmp_path / "Problems"),
+                "--pattern",
+                "*+*.p",
+                "--out",
+                str(tmp_path / "rows.jsonl"),
+                "--processed",
+                str(processed),
+            ]
+        )
+        == 0
+    )
+
+    stored = processed / "SYN" / "SYN000+1.p"
+    assert stored.read_text().count("cnf(") >= 1
+    entry = json.loads((processed / "manifest.jsonl").read_text().splitlines()[0])
+    assert entry["path"] == "SYN/SYN000+1.p"
+    assert entry["source_has_conjecture"] is True

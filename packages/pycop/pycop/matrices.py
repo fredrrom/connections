@@ -20,6 +20,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -36,9 +37,12 @@ from typing import Any, Sequence
 
 from pycop.parity.run_matrix_parity import (
     MatrixParityCase,
-    native_matrix_dump,
+    native_dump,
+    native_matrix,
     reference_matrix_dump,
 )
+from connections.problem.cnf import write_cnf
+from connections.problem.matrix import Matrix
 from pycop.runs import select_problem_paths
 
 SCHEMA = "pycop.clausification_parity_row.v1"
@@ -60,8 +64,13 @@ def one_row(
     memory_mb: int | None = None,
     source_dirs: Sequence[str | Path] = (),
     swipl: str = "swipl",
+    processed: Path | None = None,
 ) -> dict[str, Any]:
     """Both matrices of one problem, their status, sizes and comparison.
+
+    With ``processed``, our matrix, when we have one, is also written there
+    as TPTP cnf (``connections.problem.cnf``) under the problem's key, and
+    the row says where (``stored``).
 
     leanCoP's matrix is built first, in its own process, with SWI-Prolog's
     stack limit set to the memory limit. Ours is built in this process
@@ -79,12 +88,17 @@ def one_row(
     reference, reference_side = _reference_side(
         case, problem, swipl, timeout_seconds, memory_mb, source_dirs
     )
-    native, native_side = _native_side(
+    matrix, native_side = _native_side(
         case, problem, timeout_seconds, memory_mb, source_dirs
     )
+    native = None if matrix is None else native_dump(matrix, case)
+    if native is not None:
+        native_side["clauses"] = native["clause_count"]
+        native_side["literals"] = native["literal_count"]
+    key = _problem_key(problem, root)
     row: dict[str, Any] = {
         "schema": SCHEMA,
-        "problem": _problem_key(problem, root),
+        "problem": key,
         "settings": list(settings),
         "reference": reference_side,
         "native": native_side,
@@ -98,7 +112,20 @@ def one_row(
             native_only, reference_only = _diff_examples(native, reference)
             row["native_only"] = native_only
             row["reference_only"] = reference_only
+    if matrix is not None and processed is not None:
+        row["stored"] = _store(matrix, problem, processed / key, key)
     return row
+
+
+def _store(matrix: Matrix, problem: Path, target: Path, key: str) -> dict[str, Any]:
+    start = time.monotonic()
+    write_cnf(matrix, target, comment=f"{key}: matrix in TPTP cnf (connections)")
+    return {
+        "path": key,
+        "source_sha256": hashlib.sha256(problem.read_bytes()).hexdigest(),
+        "source_has_conjecture": matrix.source_has_conjecture,
+        "seconds": round(time.monotonic() - start, 4),
+    }
 
 
 def _reference_side(
@@ -134,15 +161,15 @@ def _native_side(
     timeout_seconds: float,
     memory_mb: int | None,
     source_dirs: Sequence[str | Path],
-) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+) -> tuple[Matrix | None, dict[str, Any]]:
+    """Our matrix, timed from parsing to the last clause."""
+
     _limit_memory(memory_mb)
     previous = signal.signal(signal.SIGALRM, _raise_timeout)
     signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
     start = time.monotonic()
     try:
-        dump = native_matrix_dump(
-            case, problem_path=problem, source_file_dirs=source_dirs
-        )
+        matrix = native_matrix(case, problem_path=problem, source_file_dirs=source_dirs)
     except _NativeTimeout:
         return None, _side("timeout", start)
     except MemoryError:
@@ -154,7 +181,7 @@ def _native_side(
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
-    return dump, _side("ok", start, dump=dump)
+    return matrix, _side("ok", start)
 
 
 def _side(
@@ -288,6 +315,8 @@ def run(args: argparse.Namespace) -> int:
         with lock:
             with out.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, sort_keys=True) + "\n")
+            if "stored" in row and args.processed is not None:
+                _append_manifest(Path(args.processed), row)
             written[0] += 1
             if written[0] % 100 == 0 or written[0] == len(todo):
                 elapsed = time.monotonic() - started
@@ -316,6 +345,8 @@ def _run_worker(
     ]
     if args.memory_mb is not None:
         command += ["--memory-mb", str(args.memory_mb)]
+    if args.processed is not None:
+        command += ["--processed", args.processed]
     for setting in args.settings:
         command += ["--setting", setting]
     for source_dir in args.source_dir:
@@ -340,6 +371,25 @@ def _run_worker(
     return _failed_row(
         key, args.settings, f"worker_exit_{completed.returncode}", detail
     )
+
+
+def _append_manifest(processed: Path, row: dict[str, Any]) -> None:
+    """One line per stored matrix: where it is and what it came from."""
+
+    stored = row["stored"]
+    entry = {
+        "problem": row["problem"],
+        "path": stored["path"],
+        "settings": row["settings"],
+        "source_sha256": stored["source_sha256"],
+        "source_has_conjecture": stored["source_has_conjecture"],
+        "clauses": row["native"]["clauses"],
+        "literals": row["native"]["literals"],
+        "seconds": row["native"]["seconds"],
+    }
+    processed.mkdir(parents=True, exist_ok=True)
+    with (processed / "manifest.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
 def _failed_row(
@@ -462,6 +512,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--swipl", default="swipl")
         command.add_argument("--setting", action="append", dest="settings", default=[])
         command.add_argument("--source-dir", action="append", default=[])
+        command.add_argument(
+            "--processed",
+            default=None,
+            help="directory for our matrices as TPTP cnf, with a manifest",
+        )
 
     run_command = commands.add_parser("run", help="rows for a corpus")
     run_command.add_argument("--root", required=True)
@@ -498,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
             memory_mb=args.memory_mb,
             source_dirs=args.source_dir,
             swipl=args.swipl,
+            processed=None if args.processed is None else Path(args.processed),
         )
         print(json.dumps(row, sort_keys=True), flush=True)
         return 0
