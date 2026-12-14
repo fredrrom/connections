@@ -34,13 +34,13 @@ from connections.relations.proof.inferences import (
     Undo,
 )
 from connections.relations.proof.regularity import (
+    RegularityIndex,
     leancop_admits,
-    occurrences,
     regular_after,
+    regularity_index,
 )
 from connections.relations.proof.settings import ProofSettings
 from connections.relations.proof.tableau import Tableau
-from connections.syntax.unify import Key
 
 
 class SymmetricClosure:
@@ -85,20 +85,22 @@ class SymmetricClosure:
         """The enabled inferences, in leanCoP's order."""
 
         if not tableau.started:
-            return self.inferences_at(tableau, ROOT, {})
+            return self.inferences_at(tableau, ROOT, RegularityIndex())
         index = self.regularity_index(tableau)
         found: list[Inference] = []
         for goal in tableau.open_goals():
             found.extend(self.inferences_at(tableau, goal, index))
         return found
 
-    def regularity_index(self, tableau: Tableau) -> dict[Key, list[Path]]:
-        """What the regularity check of one tableau needs (``occurrences``)."""
+    def regularity_index(self, tableau: Tableau) -> RegularityIndex:
+        """What the regularity check of one tableau needs, once per state."""
 
-        return occurrences(tableau) if self.settings.regularity == "letz" else {}
+        if self.settings.regularity != "letz":
+            return RegularityIndex()
+        return regularity_index(tableau)
 
     def inferences_at(
-        self, tableau: Tableau, goal: Path, index: dict[Key, list[Path]]
+        self, tableau: Tableau, goal: Path, index: RegularityIndex
     ) -> list[Inference]:
         """The enabled inferences at one open goal (the root: the starts)."""
 
@@ -140,11 +142,11 @@ class SymmetricClosure:
         self,
         tableau: Tableau,
         inference: Inference,
-        index: dict[Key, list[Path]] | None,
+        index: RegularityIndex | None,
     ) -> bool:
         """Whether the proof relation allows the inference on the tableau.
 
-        ``index`` is the regularity index of the tableau (``occurrences``);
+        ``index`` is the regularity index of the tableau;
         ``None`` skips Letz and Stenz's check, for a tableau known to stay
         regular.
         """

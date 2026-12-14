@@ -40,6 +40,7 @@ from connections.relations.proof import (
     Tableau,
     Undo,
 )
+from connections.relations.proof.regularity import RegularityIndex
 from connections.relations.search.dfs.settings import DfsSettings
 
 
@@ -241,7 +242,7 @@ class DepthFirst:
             and not state.stopped
             and not any(
                 start not in frames[-1].tried
-                for start in self.base.inferences_at(tableau, ROOT, {})
+                for start in self.base.inferences_at(tableau, ROOT, RegularityIndex())
             )
         ):
             return self._next_round(settled)

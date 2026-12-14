@@ -11,7 +11,8 @@ leanCoP.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 
 from connections.relations.proof.inferences import Path
 from connections.relations.proof.tableau import Tableau
@@ -28,41 +29,74 @@ def regular(tableau: Tableau) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class RegularityIndex:
+    """What the regularity check of one tableau needs, computed once per state.
+
+    ``occurrences``: for each unbound variable, the nodes whose term stands
+    on it. ``forms``: each node's literal under the substitution, as a
+    hashable value (two literals are the same exactly when their forms are
+    equal), and ``by_form`` the nodes of each form.
+    """
+
+    occurrences: dict[Key, list[Path]] = field(default_factory=dict)
+    forms: dict[Path, object] = field(default_factory=dict)
+    by_form: dict[object, list[Path]] = field(default_factory=dict)
+
+
 def regular_after(
     tableau: Tableau,
-    new_nodes: Iterable[Path],
+    new_nodes: Sequence[Path],
     bound: Iterable[Key],
-    occurrences: Mapping[Key, list[Path]],
+    index: RegularityIndex,
 ) -> bool:
     """Letz and Stenz's regularity after a step, given it held before.
 
     A branch can only come to hold a literal twice through a node the step
-    added, or through a node whose term stood on a variable the step bound
-    (``occurrences``: the nodes on each unbound variable before the step).
-    Only those nodes are checked, against the nodes above and below them.
+    added, or through a node whose term stood on a variable the step bound:
+    the affected nodes. Their literals are taken again under the step's
+    bindings; a repeat is an affected node with the form of another node on
+    its branch, affected or not.
     """
 
     affected = set(new_nodes)
     for key in bound:
-        affected.update(occurrences.get(key, ()))
+        affected.update(index.occurrences.get(key, ()))
+    groups: dict[object, list[Path]] = {}
     for node in affected:
-        for ancestor in tableau.ancestors(node):
-            if tableau.same_literal(node, ancestor):
+        form = _form(tableau, node)
+        for other in index.by_form.get(form, ()):
+            if other not in affected and _on_one_branch(node, other):
                 return False
-        for descendant in tableau.below(node):
-            if tableau.same_literal(descendant, node):
-                return False
+        groups.setdefault(form, []).append(node)
+    for nodes in groups.values():
+        for i, node in enumerate(nodes):
+            for other in nodes[i + 1 :]:
+                if _on_one_branch(node, other):
+                    return False
     return True
 
 
-def occurrences(tableau: Tableau) -> dict[Key, list[Path]]:
-    """For each unbound variable, the nodes whose term stands on it."""
+def regularity_index(tableau: Tableau) -> RegularityIndex:
+    """The index of the tableau's nodes for ``regular_after``."""
 
-    found: dict[Key, list[Path]] = {}
+    index = RegularityIndex()
     for node in tableau.nodes():
         for key in tableau.bindings.free_keys(*tableau.term(node)):
-            found.setdefault(key, []).append(node)
-    return found
+            index.occurrences.setdefault(key, []).append(node)
+        form = _form(tableau, node)
+        index.forms[node] = form
+        index.by_form.setdefault(form, []).append(node)
+    return index
+
+
+def _form(tableau: Tableau, node: Path) -> object:
+    return tableau.literal(node).polarity, tableau.bindings.resolve(*tableau.term(node))
+
+
+def _on_one_branch(left: Path, right: Path) -> bool:
+    shorter, longer = (left, right) if len(left) <= len(right) else (right, left)
+    return longer[: len(shorter)] == shorter
 
 
 def leancop_admits(tableau: Tableau, goal: Path) -> bool:
@@ -83,4 +117,10 @@ def leancop_admits(tableau: Tableau, goal: Path) -> bool:
     )
 
 
-__all__ = ["leancop_admits", "occurrences", "regular", "regular_after"]
+__all__ = [
+    "RegularityIndex",
+    "leancop_admits",
+    "regular",
+    "regular_after",
+    "regularity_index",
+]

@@ -7,7 +7,6 @@ import pytest
 from connections.problem.matrix import Clause, Literal, Matrix
 from connections.relations.proof import (
     Inference,
-    Path,
     Extension,
     Factorization,
     ProofSettings,
@@ -18,9 +17,10 @@ from connections.relations.proof import (
     Undo,
     regular,
 )
+from connections.relations.proof.regularity import RegularityIndex
 from connections.relations.proof.settings import FactorizationTest, RegularityCheck
 from connections.syntax.formula import Atom, Function, Term, Variable
-from connections.syntax.unify import Bindings, Key
+from connections.syntax.unify import Bindings
 
 X, Y, Z = Variable("X"), Variable("Y"), Variable("Z")
 a = Function("a")
@@ -210,7 +210,7 @@ class _FullRegularity(SymmetricClosure):
         self,
         tableau: Tableau,
         inference: Inference,
-        index: dict[Key, list[Path]] | None,
+        index: RegularityIndex | None,
     ) -> bool:
         if not super()._admissible(tableau, inference, None):
             return False
