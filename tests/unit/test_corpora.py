@@ -36,3 +36,11 @@ def test_default_root_anchors_at_the_workspace(tmp_path, monkeypatch):
     root = _workspace(tmp_path)
     monkeypatch.chdir(root / "packages" / "member")
     assert default_root() == root / DEFAULT_ROOT
+
+
+def test_corpora_are_installed_under_raw(tmp_path: Path) -> None:
+    from connections.corpora import corpus_lookup, target_path
+
+    spec = corpus_lookup()["m2k"]
+
+    assert target_path(spec, tmp_path) == tmp_path / "raw" / "m2k"

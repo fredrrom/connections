@@ -5,6 +5,10 @@ distribution, and every package built on the library runs against the same
 corpora, so fetching them ships with the library's distribution as the
 ``connections-download-corpora`` console script. Nothing in the library
 API calls this: it is a utility of the distribution, not a primitive.
+
+The corpus directory has two parts: ``raw/`` holds the corpora as
+downloaded, and ``processed/`` what is made from them, such as a corpus's
+matrices stored as TPTP cnf (``pycop clausify``). Both are kept out of git.
 """
 
 from __future__ import annotations
@@ -20,6 +24,8 @@ import tarfile
 import urllib.request
 
 DEFAULT_ROOT = Path("corpora")
+RAW = "raw"
+PROCESSED = "processed"
 
 
 def workspace_root(start: Path | None = None) -> Path | None:
@@ -41,6 +47,12 @@ def workspace_root(start: Path | None = None) -> Path | None:
         except OSError:
             continue
     return None
+
+
+def target_path(spec: "Corpus", root: Path) -> Path:
+    """Where a corpus is installed: under the raw part of the corpus directory."""
+
+    return root / RAW / spec.target_dir
 
 
 def default_root() -> Path:
@@ -155,7 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--root",
         type=Path,
         default=None,
-        help="Corpus directory. Defaults to corpora/ at the workspace root.",
+        help=(
+            "Corpus directory; corpora go to its raw/ part. Defaults to "
+            "corpora/ at the workspace root."
+        ),
     )
     parser.add_argument(
         "--archive-dir",
@@ -293,7 +308,7 @@ def install_archive(
     archive_dir: Path,
     force: bool,
 ) -> Path | None:
-    target = root / spec.target_dir
+    target = target_path(spec, root)
     if should_skip(spec.name, target, force=force):
         return None
 
@@ -324,7 +339,7 @@ def install_archive_subdir(
     archive_dir: Path,
     force: bool,
 ) -> Path | None:
-    target = root / spec.target_dir
+    target = target_path(spec, root)
     if should_skip(spec.name, target, force=force):
         return None
 
@@ -352,7 +367,7 @@ def install_archive_subdir(
 
 
 def install_git(spec: GitCorpus, *, root: Path, force: bool) -> None:
-    target = root / spec.target_dir
+    target = target_path(spec, root)
     if should_skip(spec.name, target, force=force):
         return
     if shutil.which("git") is None:
