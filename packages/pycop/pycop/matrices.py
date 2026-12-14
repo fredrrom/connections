@@ -10,10 +10,10 @@ clausification does not pass, which are left out of every run.
 
 Usage::
 
-    python -m pycop.parity.clausification_corpus run \\
+    python -m pycop.matrices run \\
         --root corpora/TPTP-v9.2.1/Problems --source-dir corpora/TPTP-v9.2.1 \\
         --pattern '*+*.p' --out rows.jsonl --cpus 0-7,10-25
-    python -m pycop.parity.clausification_corpus summarize rows.jsonl \\
+    python -m pycop.matrices summarize rows.jsonl \\
         --excluded excluded.tsv
 """
 
@@ -304,7 +304,7 @@ def _run_worker(
     command = [
         sys.executable,
         "-m",
-        "pycop.parity.clausification_corpus",
+        "pycop.matrices",
         "one",
         str(path),
         "--root",

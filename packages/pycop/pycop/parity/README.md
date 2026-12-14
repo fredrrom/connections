@@ -22,7 +22,7 @@ They should not:
 The current tool families are:
 
 - `pycop.parity`: compare native behavior with leanCoP-family references.
-- `pycop/parity/reference_provers/`: bundled reference prover assets used by
+- `reference/` (beside the package): bundled reference prover assets used by
   parity diagnostics.
 
 Use normal tests for deterministic unit and integration checks:

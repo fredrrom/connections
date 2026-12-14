@@ -65,7 +65,7 @@ Supported input formats: [TPTP](https://www.tptp.org) `fof` and `cnf` for classi
 
 ## Contents
 
-    src/pycop/
+    pycop/
         cli.py            argument parsing, schedule selection, SZS, exit code
         schedule.py       named strategy schedules
         settings_codec.py leanCoP-style settings
@@ -95,7 +95,7 @@ search these provers perform. Each modified file says so in its header.
 
 Provenance, copyright ranges, the full file inventory, and the list of changes
 are in
-[`src/pycop/parity/reference_provers/NOTICE.md`](src/pycop/parity/reference_provers/NOTICE.md).
+[`reference/NOTICE.md`](reference/NOTICE.md).
 
 If you are citing the reference provers rather than this software, cite Otten's
 papers for the respective systems.

@@ -5,6 +5,8 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+
+from pycop.paths import HELPERS, reference_prover
 import signal
 import subprocess
 import tempfile
@@ -798,11 +800,11 @@ def _reference_source(reference: str) -> Path:
 
 
 def _reference_dir(reference: str) -> Path:
-    return _PARITY / "reference_provers" / "prolog" / reference
+    return reference_prover(reference)
 
 
 def _swi_compatibility_source() -> Path:
-    return Path(__file__).resolve().parent / "prolog" / "swi_compat.pl"
+    return HELPERS / "swi_compat.pl"
 
 
 def _prolog_atom(value: str | Path) -> str:

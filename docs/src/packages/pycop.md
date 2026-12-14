@@ -177,12 +177,12 @@ Four files carry local instrumentation -- trace events and step budgets, so a
 reference run emits the same search events the native prover does, which is what
 makes trace parity checkable. They are marked as modified in their headers.
 Provenance, copyright ranges, the file inventory, and the change list are in
-`reference_provers/NOTICE.md`.
+`reference/NOTICE.md`.
 
 !!! warning "Reference assets are read-only"
 
     Do not edit the bundled provers further. SWI-Prolog compatibility adapters
-    and other local helpers belong in `pycop/parity/prolog/`, beside
+    and other local helpers belong in `reference/helpers/`, beside
     `swi_compat.pl` and `matrix_dump.pl`. Any change that does land in a vendored
     file must be recorded in its header and in `NOTICE.md` -- the GPL requires
     modified files to say so and to carry a date.

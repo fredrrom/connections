@@ -24,7 +24,7 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "pycop"
-module-root = "src"
+module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

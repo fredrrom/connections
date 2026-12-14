@@ -177,8 +177,14 @@ def source_file_dirs_from_args(source_dirs: list[str]) -> tuple[Path, ...]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["clausify"]:
+        # pycop clausify run|summarize ...: a corpus's matrices against leanCoP's
+        from pycop.matrices import main as clausify_main
+
+        return clausify_main(arguments[1:])
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     try:
         configure_trace_loggers(
             search=args.trace_search,

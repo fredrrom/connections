@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+from pycop.paths import reference_prover
 import subprocess
 from typing import Any
 
@@ -92,10 +94,7 @@ def _run_prefix_goal(
 
 def default_mleancop_source() -> Path:
     source = (
-        _PARITY
-        / "reference_provers"
-        / "prolog"
-        / "mleancop13"
+        reference_prover("mleancop13")
         / "mleancop13_swi.pl"
     )
     if not source.exists():
@@ -105,10 +104,7 @@ def default_mleancop_source() -> Path:
 
 def default_ileancop_source() -> Path:
     source = (
-        _PARITY
-        / "reference_provers"
-        / "prolog"
-        / "ileancop12"
+        reference_prover("ileancop12")
         / "ileancop12.pl"
     )
     if not source.exists():

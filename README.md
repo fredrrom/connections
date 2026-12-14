@@ -105,5 +105,5 @@ Jens Otten (<https://www.leancop.de>), all under the GNU General Public
 License, as correctness oracles. They are not part of the `connections` or
 `pycop` API. Four of those files carry local parity instrumentation and are
 marked as modified. See
-[`packages/pycop/src/pycop/parity/reference_provers/NOTICE.md`](packages/pycop/src/pycop/parity/reference_provers/NOTICE.md)
+[`packages/pycop/reference/NOTICE.md`](packages/pycop/reference/NOTICE.md)
 for the list of changes.

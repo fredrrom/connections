@@ -3,7 +3,7 @@
 # default clausal form and with conj (Chapter 3, Table tab:clausification-parity).
 # Run from the repository root on the experiment machine:
 #   TPTP=~/dev/phd/connections/corpora/TPTP-v9.2.1 OUT=~/runs/clausification \
-#   CPUS=0-7,10-25 packages/pycop/experiments/clausification/run.sh
+#   CPUS=0-7,10-25 packages/pycop/scripts/clausification.sh
 # Raw rows stay in $OUT; summarize them into packages/pycop/reports/clausification.
 set -u
 : "${TPTP:?set TPTP to the TPTP root}" "${OUT:?set OUT to the output directory}"
@@ -20,7 +20,7 @@ JSON
 for SETTING in default conj; do
   ARGS=()
   [ "$SETTING" = conj ] && ARGS=(--setting conj)
-  uv run -q --package pycop python -m pycop.parity.clausification_corpus run \
+  uv run -q --package pycop python -m pycop.matrices run \
     --root "$TPTP/Problems" --source-dir "$TPTP" --pattern '*+*.p' \
     --out "$OUT/tptp-fof-$SETTING.jsonl" --cpus "$CPUS" \
     --timeout "$TIMEOUT" --memory-mb "$MEMORY_MB" "${ARGS[@]}"

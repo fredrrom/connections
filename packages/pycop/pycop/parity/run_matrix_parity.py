@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+
+from pycop.paths import HELPERS, reference_prover
 import re
 import subprocess
 import tempfile
@@ -713,7 +715,7 @@ def _reference_source(reference: ReferenceProver | None) -> Path:
 
 
 def _reference_dir(reference: ReferenceProver) -> Path:
-    return _PARITY / "reference_provers" / "prolog" / reference
+    return reference_prover(reference)
 
 
 def _reference_env(source_file_dirs: Sequence[str | Path]) -> dict[str, str] | None:
@@ -725,11 +727,11 @@ def _reference_env(source_file_dirs: Sequence[str | Path]) -> dict[str, str] | N
 
 
 def _swi_compatibility_source() -> Path:
-    return Path(__file__).resolve().parent / "prolog" / "swi_compat.pl"
+    return HELPERS / "swi_compat.pl"
 
 
 def _matrix_dump_source() -> Path:
-    return Path(__file__).resolve().parent / "prolog" / "matrix_dump.pl"
+    return HELPERS / "matrix_dump.pl"
 
 
 def _prolog_atom(value: str | Path) -> str:

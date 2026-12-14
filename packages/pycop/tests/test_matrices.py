@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from pycop.parity.clausification_corpus import excluded, main, one_row, summary
+from pycop.matrices import excluded, main, one_row, summary
 
 needs_swipl = pytest.mark.skipif(shutil.which("swipl") is None, reason="needs swipl")
 
@@ -92,7 +92,7 @@ def test_run_resumes_without_repeating_problems(tmp_path: Path) -> None:
 
 
 def test_clauses_are_compared_up_to_renaming_per_clause() -> None:
-    from pycop.parity.clausification_corpus import _match
+    from pycop.matrices import _match
 
     ours = {"normalized_clauses": ["[p('$VAR'(0))]", "[q('$VAR'(1),'$VAR'(3))]"]}
     theirs = {"normalized_clauses": ["[p('$VAR'(0))]", "[q('$VAR'(2),'$VAR'(5))]"]}
