@@ -2,7 +2,7 @@
 # Our clausification against leanCoP 2.1's on the corpora of the experiments,
 # in the default clausal form and with conj (Chapter 3, Table
 # tab:clausification-parity). Our matrices are stored as TPTP cnf in
-# $CORPORA/processed/<corpus>/<form>/ with a manifest; the rows of the
+# $CORPORA/clausified/<corpus>/<form>/ with a manifest and corpus.json; the rows of the
 # comparison go to $OUT. Run from the repository root on the experiment
 # machine, with the corpora under $CORPORA/raw (connections-download-corpora):
 #   OUT=~/runs/clausification CPUS=0-7,10-25 packages/pycop/scripts/clausification.sh
@@ -30,7 +30,7 @@ run_corpus() {  # name root pattern [source directory for includes]
     uv run -q --package pycop pycop clausify run \
       --root "$root" --pattern "$pattern" \
       --out "$OUT/$name-$form.jsonl" \
-      --processed "$CORPORA/processed/$name/$form" \
+      --store "$CORPORA/clausified/$name/$form" \
       --cpus "$CPUS" --timeout "$TIMEOUT" --memory-mb "$MEMORY_MB" "${args[@]}"
   done
 }

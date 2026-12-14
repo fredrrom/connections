@@ -48,6 +48,8 @@ from pycop.runs import select_problem_paths
 SCHEMA = "pycop.clausification_parity_row.v1"
 _MEMORY_MARKERS = ("resource_error", "stack", "memory")
 _EXAMPLES = 3
+_SELF = 0  # resource.RUSAGE_SELF
+_CHILDREN = -1  # resource.RUSAGE_CHILDREN
 _VARIABLE = re.compile(r"'\$VAR'\((\d+)\)")
 
 
@@ -64,11 +66,11 @@ def one_row(
     memory_mb: int | None = None,
     source_dirs: Sequence[str | Path] = (),
     swipl: str = "swipl",
-    processed: Path | None = None,
+    store: Path | None = None,
 ) -> dict[str, Any]:
     """Both matrices of one problem, their status, sizes and comparison.
 
-    With ``processed``, our matrix, when we have one, is also written there
+    With ``store``, our matrix, when we have one, is also written there
     as TPTP cnf (``connections.problem.cnf``) under the problem's key, and
     the row says where (``stored``).
 
@@ -85,12 +87,16 @@ def one_row(
         logic="classical",
         settings=tuple(settings),
     )
+    baseline_mb = _peak_mb(_SELF)
     reference, reference_side = _reference_side(
         case, problem, swipl, timeout_seconds, memory_mb, source_dirs
     )
+    reference_side["peak_mb"] = _peak_mb(_CHILDREN)
     matrix, native_side = _native_side(
         case, problem, timeout_seconds, memory_mb, source_dirs
     )
+    native_side["peak_mb"] = _peak_mb(_SELF)
+    native_side["baseline_mb"] = baseline_mb
     native = None if matrix is None else native_dump(matrix, case)
     if native is not None:
         native_side["clauses"] = native["clause_count"]
@@ -112,8 +118,8 @@ def one_row(
             native_only, reference_only = _diff_examples(native, reference)
             row["native_only"] = native_only
             row["reference_only"] = reference_only
-    if matrix is not None and processed is not None:
-        row["stored"] = _store(matrix, problem, processed / key, key)
+    if matrix is not None and store is not None:
+        row["stored"] = _store(matrix, problem, store / key, key)
     return row
 
 
@@ -250,6 +256,20 @@ def _rename_clause(clause: str) -> str:
     return _VARIABLE.sub(renumber, clause)
 
 
+def _peak_mb(who: int) -> float:
+    """Peak resident memory in MB: of this process, or of its largest child.
+
+    For our side it is the peak of the worker, the Python interpreter and
+    its imports included (``baseline_mb`` in the row is that part, measured
+    before anything is clausified); for leanCoP's it is SWI-Prolog's peak.
+    """
+
+    import resource
+
+    peak = resource.getrusage(who).ru_maxrss
+    return round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
+
+
 def _mentions_memory(message: str) -> bool:
     lowered = message.lower()
     return any(marker in lowered for marker in _MEMORY_MARKERS)
@@ -286,6 +306,8 @@ def run(args: argparse.Namespace) -> int:
         [str(root)], pattern=args.pattern, recursive=True, limit=args.limit
     )
     done = _done_keys(out)
+    if args.store is not None:
+        _write_recipe(Path(args.store), args)
     todo = [
         path
         for path in paths
@@ -315,8 +337,8 @@ def run(args: argparse.Namespace) -> int:
         with lock:
             with out.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, sort_keys=True) + "\n")
-            if "stored" in row and args.processed is not None:
-                _append_manifest(Path(args.processed), row)
+            if "stored" in row and args.store is not None:
+                _append_manifest(Path(args.store), row)
             written[0] += 1
             if written[0] % 100 == 0 or written[0] == len(todo):
                 elapsed = time.monotonic() - started
@@ -345,8 +367,8 @@ def _run_worker(
     ]
     if args.memory_mb is not None:
         command += ["--memory-mb", str(args.memory_mb)]
-    if args.processed is not None:
-        command += ["--processed", args.processed]
+    if args.store is not None:
+        command += ["--store", args.store]
     for setting in args.settings:
         command += ["--setting", setting]
     for source_dir in args.source_dir:
@@ -373,7 +395,33 @@ def _run_worker(
     )
 
 
-def _append_manifest(processed: Path, row: dict[str, Any]) -> None:
+def _write_recipe(store: Path, args: argparse.Namespace) -> None:
+    """What made the stored matrices: corpus, clausal form, limits, code."""
+
+    import datetime
+    import platform
+
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+    ).stdout.strip()
+    recipe = {
+        "root": str(Path(args.root).resolve()),
+        "pattern": args.pattern,
+        "settings": args.settings,
+        "source_dirs": [str(Path(d).resolve()) for d in args.source_dir],
+        "timeout_s": args.timeout,
+        "memory_mb": args.memory_mb,
+        "commit": commit,
+        "host": platform.node(),
+        "started": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    store.mkdir(parents=True, exist_ok=True)
+    (store / "corpus.json").write_text(
+        json.dumps(recipe, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def _append_manifest(store: Path, row: dict[str, Any]) -> None:
     """One line per stored matrix: where it is and what it came from."""
 
     stored = row["stored"]
@@ -386,9 +434,10 @@ def _append_manifest(processed: Path, row: dict[str, Any]) -> None:
         "clauses": row["native"]["clauses"],
         "literals": row["native"]["literals"],
         "seconds": row["native"]["seconds"],
+        "peak_mb": row["native"].get("peak_mb"),
     }
-    processed.mkdir(parents=True, exist_ok=True)
-    with (processed / "manifest.jsonl").open("a", encoding="utf-8") as handle:
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / "manifest.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
@@ -513,9 +562,9 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--setting", action="append", dest="settings", default=[])
         command.add_argument("--source-dir", action="append", default=[])
         command.add_argument(
-            "--processed",
+            "--store",
             default=None,
-            help="directory for our matrices as TPTP cnf, with a manifest",
+            help="directory to store our matrices in, as TPTP cnf, with a manifest",
         )
 
     run_command = commands.add_parser("run", help="rows for a corpus")
@@ -553,7 +602,7 @@ def main(argv: list[str] | None = None) -> int:
             memory_mb=args.memory_mb,
             source_dirs=args.source_dir,
             swipl=args.swipl,
-            processed=None if args.processed is None else Path(args.processed),
+            store=None if args.store is None else Path(args.store),
         )
         print(json.dumps(row, sort_keys=True), flush=True)
         return 0

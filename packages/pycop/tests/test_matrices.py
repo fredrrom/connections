@@ -107,7 +107,7 @@ def test_run_stores_our_matrices_with_a_manifest(tmp_path: Path) -> None:
     corpus = tmp_path / "Problems" / "SYN"
     corpus.mkdir(parents=True)
     (corpus / "SYN000+1.p").write_text("fof(a,axiom,p).\nfof(c,conjecture,p).\n")
-    processed = tmp_path / "processed"
+    store = tmp_path / "clausified"
 
     assert (
         main(
@@ -119,15 +119,34 @@ def test_run_stores_our_matrices_with_a_manifest(tmp_path: Path) -> None:
                 "*+*.p",
                 "--out",
                 str(tmp_path / "rows.jsonl"),
-                "--processed",
-                str(processed),
+                "--store",
+                str(store),
             ]
         )
         == 0
     )
 
-    stored = processed / "SYN" / "SYN000+1.p"
+    stored = store / "SYN" / "SYN000+1.p"
     assert stored.read_text().count("cnf(") >= 1
-    entry = json.loads((processed / "manifest.jsonl").read_text().splitlines()[0])
+    entry = json.loads((store / "manifest.jsonl").read_text().splitlines()[0])
     assert entry["path"] == "SYN/SYN000+1.p"
     assert entry["source_has_conjecture"] is True
+
+
+@needs_swipl
+def test_rows_record_peak_memory_and_the_store_its_recipe(tmp_path: Path) -> None:
+    corpus = tmp_path / "Problems" / "SYN"
+    corpus.mkdir(parents=True)
+    (corpus / "SYN000+1.p").write_text("fof(c,conjecture,(p => p)).\n")
+    store = tmp_path / "clausified"
+    out = tmp_path / "rows.jsonl"
+    arguments = ["run", "--root", str(tmp_path / "Problems"), "--pattern", "*+*.p"]
+    arguments += ["--out", str(out), "--store", str(store), "--memory-mb", "2048"]
+
+    assert main(arguments) == 0
+
+    row = json.loads(out.read_text().splitlines()[0])
+    assert row["native"]["peak_mb"] >= row["native"]["baseline_mb"] > 0
+    assert row["reference"]["peak_mb"] > 0
+    recipe = json.loads((store / "corpus.json").read_text())
+    assert recipe["memory_mb"] == 2048 and recipe["pattern"] == "*+*.p"

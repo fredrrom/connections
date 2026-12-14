@@ -7,8 +7,9 @@ corpora, so fetching them ships with the library's distribution as the
 API calls this: it is a utility of the distribution, not a primitive.
 
 The corpus directory has two parts: ``raw/`` holds the corpora as
-downloaded, and ``processed/`` what is made from them, such as a corpus's
-matrices stored as TPTP cnf (``pycop clausify``). Both are kept out of git.
+downloaded, and ``clausified/`` their matrices, stored as TPTP cnf by
+``pycop clausify`` within recorded time and memory limits (its
+``corpus.json``). Both are kept out of git.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ import urllib.request
 
 DEFAULT_ROOT = Path("corpora")
 RAW = "raw"
-PROCESSED = "processed"
+CLAUSIFIED = "clausified"
 
 
 def workspace_root(start: Path | None = None) -> Path | None:
