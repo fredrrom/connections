@@ -71,13 +71,13 @@ class SymmetricClosure:
         """Make an enabled step on the tableau, in place."""
 
         if isinstance(step, Undo):
-            del tableau.inferences[step.inference.goal]
+            tableau.remove(step.inference.goal)
             tableau.rebuild()
             return
         equation = tableau.equation(step)
         if equation is not None and tableau.bindings.unify(*equation) is None:
             raise ValueError(f"{step} is not enabled: its equation does not unify")
-        tableau.inferences[step.goal] = step
+        tableau.add(step)
 
     # The inferences.
 
@@ -166,13 +166,11 @@ class SymmetricClosure:
         added = [] if equation is None else tableau.bindings.unify(*equation)
         if added is None:
             return False
-        tableau.inferences[goal] = inference
         try:
             if self.settings.regularity != "letz" or index is None:
                 return True
-            return regular_after(tableau, tableau.children(goal), added, index)
+            return regular_after(tableau, tableau.new_nodes(inference), added, index)
         finally:
-            del tableau.inferences[goal]
             tableau.bindings.forget(added)
 
     # The undos.
@@ -195,7 +193,7 @@ class SymmetricClosure:
         if any(child in tableau.inferences for child in tableau.children(goal)):
             return False
         bindings = tableau.bindings
-        del tableau.inferences[goal]
+        tableau.remove(goal)
         try:
             tableau.rebuild()
             for other in tableau.inferences.values():
@@ -211,7 +209,7 @@ class SymmetricClosure:
             # inference (the substitution only gets more general): no check.
             return self._admissible(tableau, inference, None)
         finally:
-            tableau.inferences[goal] = inference
+            tableau.add(inference)
             tableau.bindings = bindings
 
 

@@ -1,12 +1,14 @@
 """A marked tableau over a matrix, determined by its inferences.
 
-The tableau keeps the inferences, each under the goal it acts on, and the
-substitution of their equations. Everything else is read off them: the
-nodes (the children of a goal are the literals of the clause copy an
-inference attached there), which goals are open, which nodes are solved.
-The same inferences give the same tableau whatever order they were made
-in. A literal of the tableau is a matrix literal with the copy it belongs
-to; the copy of a node is the path of its parent.
+The tableau is its inferences, each under the goal it acts on, with the
+substitution of their equations: the same inferences give the same tableau
+whatever order they were made in. The nodes are stored as well, kept up to
+date by ``add`` and ``remove``: the children of each goal an inference
+attached a clause copy to, the open goals, and for every node the number of
+open goals at or below it (a node is solved when it is zero). Both are local
+updates along one path, so the undo of any inference stays cheap. A literal
+of the tableau is a matrix literal with the copy it belongs to; the copy of
+a node is the path of its parent.
 """
 
 from __future__ import annotations
@@ -17,7 +19,6 @@ from connections.problem.matrix import Literal, Matrix
 from connections.relations.proof.inferences import (
     ROOT,
     Extension,
-    Factorization,
     Inference,
     Path,
     Position,
@@ -32,7 +33,17 @@ from connections.syntax.unify import Bindings, Bound, Equation
 class Tableau:
     """The inferences of a tableau and the substitution of their equations."""
 
-    __slots__ = ("bindings", "inferences", "matrix", "settings", "_terms")
+    __slots__ = (
+        "bindings",
+        "inferences",
+        "matrix",
+        "settings",
+        "_children",
+        "_nodes",
+        "_open",
+        "_open_below",
+        "_terms",
+    )
 
     def __init__(self, matrix: Matrix, settings: ProofSettings | None = None) -> None:
         self.matrix = matrix
@@ -40,6 +51,66 @@ class Tableau:
         self.inferences: dict[Path, Inference] = {}
         self.bindings = Bindings()
         self._terms: dict[Position, Function] = {}
+        self._children: dict[Path, tuple[Path, ...]] = {}
+        self._nodes: set[Path] = set()
+        self._open: set[Path] = set()
+        self._open_below: dict[Path, int] = {ROOT: 0}
+
+    # Changing the tableau: the structure only; the caller keeps the bindings.
+
+    def new_nodes(self, inference: Inference) -> tuple[Path, ...]:
+        """The nodes an inference attaches: its clause copy, if it has one."""
+
+        if isinstance(inference, (Start, Extension)):
+            size = len(self.matrix.clauses[inference.clause].literals)
+            return tuple(inference.goal + ((inference.clause, k),) for k in range(size))
+        return ()
+
+    def add(self, inference: Inference) -> None:
+        """Put the inference and its nodes in; its goal must be open."""
+
+        goal = inference.goal
+        self.inferences[goal] = inference
+        children = self.new_nodes(inference)
+        opened = 0
+        if children:
+            self._children[goal] = children
+            self._nodes.update(children)
+            for child in children:
+                connected = isinstance(inference, Extension) and child[-1] == (
+                    inference.clause,
+                    inference.literal,
+                )
+                self._open_below[child] = 0 if connected else 1
+                if not connected:
+                    self._open.add(child)
+                    opened += 1
+        before = self._open_below[goal]
+        self._open.discard(goal)
+        self._open_below[goal] = opened
+        self._count_above(goal, opened - before)
+
+    def remove(self, goal: Path) -> Inference:
+        """Take out the inference at ``goal``; nothing may act below it."""
+
+        inference = self.inferences.pop(goal)
+        for child in self._children.pop(goal, ()):
+            self._nodes.discard(child)
+            self._open.discard(child)
+            del self._open_below[child]
+        before = self._open_below[goal]
+        after = 0 if goal == ROOT else 1
+        if goal != ROOT:
+            self._open.add(goal)
+        self._open_below[goal] = after
+        self._count_above(goal, after - before)
+        return inference
+
+    def _count_above(self, goal: Path, delta: int) -> None:
+        if delta and goal != ROOT:
+            for ancestor in self.ancestors(goal):
+                self._open_below[ancestor] += delta
+            self._open_below[ROOT] += delta
 
     # What the tableau is.
 
@@ -68,11 +139,7 @@ class Tableau:
         return term, node[:-1]
 
     def children(self, node: Path) -> tuple[Path, ...]:
-        inference = self.inferences.get(node)
-        if isinstance(inference, (Start, Extension)):
-            size = len(self.matrix.clauses[inference.clause].literals)
-            return tuple(node + ((inference.clause, k),) for k in range(size))
-        return ()
+        return self._children.get(node, ())
 
     def is_connected(self, node: Path) -> bool:
         """Whether the node is the literal its parent's extension connected."""
@@ -84,16 +151,14 @@ class Tableau:
         )
 
     def is_open(self, node: Path) -> bool:
-        return node not in self.inferences and not self.is_connected(node)
+        if node == ROOT:
+            return not self.started
+        return node in self._open
 
-    def nodes(self) -> Iterator[Path]:
+    def nodes(self) -> list[Path]:
         """Every node below the root, leftmost first (preorder)."""
 
-        stack = list(reversed(self.children(ROOT)))
-        while stack:
-            node = stack.pop()
-            yield node
-            stack.extend(reversed(self.children(node)))
+        return sorted(self._nodes)
 
     def below(self, node: Path) -> Iterator[Path]:
         """The nodes strictly below ``node``."""
@@ -107,19 +172,12 @@ class Tableau:
     def open_goals(self) -> list[Path]:
         """The open goals, leftmost first."""
 
-        return [node for node in self.nodes() if self.is_open(node)]
+        return sorted(self._open)
 
     def solved(self, node: Path) -> bool:
         """Whether every leaf at or below the node is closed."""
 
-        if self.is_connected(node):
-            return True
-        inference = self.inferences.get(node)
-        if inference is None:
-            return False
-        if isinstance(inference, (Reduction, Factorization)):
-            return True
-        return all(self.solved(child) for child in self.children(node))
+        return self._open_below[node] == 0
 
     @staticmethod
     def ancestors(node: Path) -> list[Path]:
@@ -129,7 +187,7 @@ class Tableau:
 
     @property
     def success(self) -> bool:
-        return self.started and not self.open_goals()
+        return self.started and not self._open
 
     # Equations and the substitution.
 

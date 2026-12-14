@@ -6,6 +6,8 @@ import pytest
 
 from connections.problem.matrix import Clause, Literal, Matrix
 from connections.relations.proof import (
+    ROOT,
+    Path,
     Inference,
     Extension,
     Factorization,
@@ -219,11 +221,11 @@ class _FullRegularity(SymmetricClosure):
         equation = tableau.equation(inference)
         added = [] if equation is None else tableau.bindings.unify(*equation)
         assert added is not None
-        tableau.inferences[inference.goal] = inference
+        tableau.add(inference)
         try:
             return regular(tableau)
         finally:
-            del tableau.inferences[inference.goal]
+            tableau.remove(inference.goal)
             tableau.bindings.forget(added)
 
 
@@ -249,3 +251,63 @@ def test_the_incremental_regularity_check_admits_what_the_full_one_does(
         if not steps:
             break
         incremental.step(tableau, rng.choice(steps))
+
+
+def _derived(tableau: Tableau) -> tuple[list[Path], list[Path], dict[Path, bool]]:
+    """The nodes, open goals and solved nodes, read off the inferences alone."""
+
+    nodes: list[Path] = []
+    stack = [tableau.new_nodes(tableau.inferences[ROOT])] if tableau.started else []
+    frontier = list(reversed(stack[0])) if stack else []
+    while frontier:
+        node = frontier.pop()
+        nodes.append(node)
+        inference = tableau.inferences.get(node)
+        if inference is not None:
+            frontier.extend(reversed(tableau.new_nodes(inference)))
+
+    def connected(node: Path) -> bool:
+        parent = tableau.inferences.get(node[:-1])
+        return isinstance(parent, Extension) and node[-1] == (
+            parent.clause,
+            parent.literal,
+        )
+
+    open_goals = [n for n in nodes if n not in tableau.inferences and not connected(n)]
+
+    def solved(node: Path) -> bool:
+        if connected(node):
+            return True
+        inference = tableau.inferences.get(node)
+        if inference is None:
+            return False
+        children = tableau.new_nodes(inference)
+        return all(solved(child) for child in children)
+
+    return nodes, open_goals, {n: solved(n) for n in nodes}
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_stored_nodes_are_the_ones_the_inferences_give(seed: int) -> None:
+    f = lambda term: Function("f", (term,))  # noqa: E731
+    relation = SymmetricClosure(
+        matrix(
+            (lit("p", X), lit("q", X)),
+            (neg("p", a), lit("q", a)),
+            (neg("p", f(Y)), lit("p", Y)),
+            (neg("q", Z), lit("r", Z)),
+            (neg("r", a),),
+        ),
+        ProofSettings(regularity="none"),
+    )
+    tableau = relation.initial()
+    rng = random.Random(seed)
+    for _ in range(80):
+        nodes, open_goals, solved = _derived(tableau)
+        assert tableau.nodes() == nodes
+        assert tableau.open_goals() == open_goals
+        assert {n: tableau.solved(n) for n in nodes} == solved
+        steps = relation.enabled(tableau)
+        if not steps:
+            break
+        relation.step(tableau, rng.choice(steps))
