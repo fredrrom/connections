@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from lark import UnexpectedInput
+from lark import Lark, UnexpectedInput
 from lark.exceptions import UnexpectedToken
 
 from connections.syntax.formula import And, Formula, Impl
-from connections.problem.tptp.grammar import PARSER
+from connections.problem.tptp.grammar import GRAMMAR
 from connections.problem.tptp.transformer import (
     StmtCNF,
     StmtFOF,
@@ -54,10 +54,24 @@ class ParsedTPTPDocument:
 _UNSUPPORTED_ANNOTATED_KINDS = frozenset({"tff", "thf", "tcf", "tpi"})
 
 
+# One LALR pass that builds the IR as it parses: no parse tree and no
+# positions. On TPTP's large axiom files this is about three times faster
+# than parsing to a tree and transforming it (CSR003+2.ax, 13 MB: 44 s
+# against 14 s) and gives the same result; the transformer keeps no state, so
+# one instance serves every parse. ``grammar.PARSER`` still builds trees.
+_IR_PARSER = Lark(
+    GRAMMAR,
+    parser="lalr",
+    maybe_placeholders=True,
+    transformer=TptpToIRTransformer(),
+)
+
+
 def _parse(text: str) -> TptpFile:
-    tree = PARSER.parse(text)
-    transformer = TptpToIRTransformer()
-    return transformer.transform(tree)
+    parsed = _IR_PARSER.parse(text)
+    if not isinstance(parsed, TptpFile):  # Lark types the result as a tree
+        raise TypeError(f"expected TptpFile, got {type(parsed).__name__}")
+    return parsed
 
 
 def parse_tptp(text: str, non_fof_error_code: str = E_NON_FOF_TOPLEVEL) -> TptpFile:
@@ -97,11 +111,7 @@ def _resolve_include(
         for root in source_roots:
             candidates.append(root / include_path)
             parts = include_path.parts
-            if (
-                parts
-                and parts[0].casefold() == root.name.casefold()
-                and len(parts) > 1
-            ):
+            if parts and parts[0].casefold() == root.name.casefold() and len(parts) > 1:
                 candidates.append(root.joinpath(*parts[1:]))
 
     for candidate in candidates:
@@ -176,9 +186,7 @@ def parse_tptp_file(
                     selection = entry.selection
                     child_names = None if selection == "*" else tuple(selection)
 
-                child_doc = walk(
-                    child_path, child_names, stack + (current_path,)
-                )
+                child_doc = walk(child_path, child_names, stack + (current_path,))
                 formula_entries.extend(child_doc.statements)
                 include_entries.extend(child_doc.includes)
                 include_edges.extend(child_doc.include_edges)

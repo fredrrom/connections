@@ -293,3 +293,17 @@ def test_missing_include_raises_include_not_found(tmp_path: Path):
         parse_tptp_file(base, source_roots=(tmp_path,))
 
     assert err.value.code == E_INCLUDE_NOT_FOUND
+
+
+def test_the_one_pass_parser_gives_the_tree_parsers_result() -> None:
+    from connections.problem.tptp.parser import parse_tptp
+    from connections.problem.tptp.transformer import TptpToIRTransformer
+
+    text = (
+        "fof(a,axiom,![X]:(p(X) => (q(X,'b c') | ~r))).\n"
+        "fof(c,conjecture,?[Y]:(p(Y) & Y != f(Y))).\n"
+        "cnf(d,negated_conjecture,(p(Z) | ~q(Z,Z))).\n"
+        "include('Axioms/SYN000+0.ax').\n"
+    )
+
+    assert parse_tptp(text) == TptpToIRTransformer().transform(PARSER.parse(text))
