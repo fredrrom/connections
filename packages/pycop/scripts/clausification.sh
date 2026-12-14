@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Clausification parity with leanCoP 2.1 on every TPTP FOF problem, in the
-# default clausal form and with conj (Chapter 3, Table tab:clausification-parity).
-# Run from the repository root on the experiment machine:
-#   TPTP=~/dev/phd/connections/corpora/TPTP-v9.2.1 OUT=~/runs/clausification \
-#   CPUS=0-7,10-25 packages/pycop/scripts/clausification.sh
-# Raw rows stay in $OUT; summarize them into packages/pycop/reports/clausification.
+# Our clausification against leanCoP 2.1's on the corpora of the experiments,
+# in the default clausal form and with conj (Chapter 3, Table
+# tab:clausification-parity). Our matrices are stored as TPTP cnf in
+# $CORPORA/processed/<corpus>/<form>/ with a manifest; the rows of the
+# comparison go to $OUT. Run from the repository root on the experiment
+# machine, with the corpora under $CORPORA/raw (connections-download-corpora):
+#   OUT=~/runs/clausification CPUS=0-7,10-25 packages/pycop/scripts/clausification.sh
+# Summarize with: pycop clausify summarize $OUT/<corpus>-<form>.jsonl
 set -u
-: "${TPTP:?set TPTP to the TPTP root}" "${OUT:?set OUT to the output directory}"
+: "${OUT:?set OUT to the output directory for the rows}"
+CORPORA="${CORPORA:-corpora}"
 CPUS="${CPUS:-0-7,10-25}"   # the i9's CPUs 8-9 are unstable
 TIMEOUT="${TIMEOUT:-60}"
 MEMORY_MB="${MEMORY_MB:-4096}"
@@ -15,14 +18,24 @@ cat > "$OUT/run.json" <<JSON
 {"commit": "$(git rev-parse HEAD)", "started": "$(date -Is)",
  "swipl": "$(swipl --version)", "python": "$(uv run -q --package pycop python --version)",
  "cpus": "$CPUS", "timeout_s": $TIMEOUT, "memory_mb": $MEMORY_MB,
- "corpus": "$(basename "$TPTP") FOF (*+*.p)"}
+ "corpora": "m2k, mptp-bushy, tptp-v9.2.1-fof"}
 JSON
-for SETTING in default conj; do
-  ARGS=()
-  [ "$SETTING" = conj ] && ARGS=(--setting conj)
-  uv run -q --package pycop python -m pycop.matrices run \
-    --root "$TPTP/Problems" --source-dir "$TPTP" --pattern '*+*.p' \
-    --out "$OUT/tptp-fof-$SETTING.jsonl" --cpus "$CPUS" \
-    --timeout "$TIMEOUT" --memory-mb "$MEMORY_MB" "${ARGS[@]}"
-done
+
+run_corpus() {  # name root pattern [source directory for includes]
+  local name="$1" root="$2" pattern="$3" source="${4:-}"
+  for form in default conj; do
+    local args=()
+    [ "$form" = conj ] && args+=(--setting conj)
+    [ -n "$source" ] && args+=(--source-dir "$source")
+    uv run -q --package pycop pycop clausify run \
+      --root "$root" --pattern "$pattern" \
+      --out "$OUT/$name-$form.jsonl" \
+      --processed "$CORPORA/processed/$name/$form" \
+      --cpus "$CPUS" --timeout "$TIMEOUT" --memory-mb "$MEMORY_MB" "${args[@]}"
+  done
+}
+
+run_corpus m2k "$CORPORA/raw/m2k" '*.p'
+run_corpus mptp-bushy "$CORPORA/raw/mtptp/bushy" '*.p'
+run_corpus tptp-v9.2.1-fof "$CORPORA/raw/TPTP-v9.2.1/Problems" '*+*.p' "$CORPORA/raw/TPTP-v9.2.1"
 echo "finished $(date -Is)"
