@@ -5,24 +5,23 @@ import random
 import pytest
 
 from connections.problem.matrix import Clause, Literal, Matrix
-from connections.relations.proof import (
+from connections.syntax.formula import Atom, Function, Term, Variable
+from connections.syntax.unify import Bindings
+from connections.tableau import (
     ROOT,
-    Path,
-    Inference,
     Extension,
     Factorization,
+    Inference,
+    Path,
     ProofSettings,
     Reduction,
     Start,
-    SymmetricClosure,
     Tableau,
     Undo,
     regular,
 )
-from connections.relations.proof.regularity import RegularityIndex
-from connections.relations.proof.settings import FactorizationTest, RegularityCheck
-from connections.syntax.formula import Atom, Function, Term, Variable
-from connections.syntax.unify import Bindings
+from connections.tableau.regularity import RegularityIndex
+from connections.tableau.settings import FactorizationTest, RegularityCheck
 
 X, Y, Z = Variable("X"), Variable("Y"), Variable("Z")
 a = Function("a")
@@ -46,27 +45,25 @@ def matrix(*clauses: tuple[Literal, ...], conjecture: tuple[int, ...] = ()) -> M
 
 
 def test_a_propositional_proof() -> None:
-    relation = SymmetricClosure(matrix((lit("p"),), (neg("p"),)))
-    tableau = relation.initial()
+    tableau = Tableau(matrix((lit("p"),), (neg("p"),)))
 
-    assert relation.enabled(tableau) == [Start(0)]
-    relation.step(tableau, Start(0))
+    assert tableau.actions() == [Start(0)]
+    tableau.apply(Start(0))
     goal = ((0, 0),)
-    assert relation.inferences(tableau) == [Extension(goal, 1, 0)]
-    relation.step(tableau, Extension(goal, 1, 0))
+    assert tableau.enabled_inferences() == [Extension(goal, 1, 0)]
+    tableau.apply(Extension(goal, 1, 0))
 
-    assert tableau.success
+    assert tableau.closed
 
 
 def test_a_first_order_extension_binds_the_copy() -> None:
-    relation = SymmetricClosure(matrix((lit("p", a),), (neg("p", X),)))
-    tableau = relation.initial()
-    relation.step(tableau, Start(0))
+    tableau = Tableau(matrix((lit("p", a),), (neg("p", X),)))
+    tableau.apply(Start(0))
     goal = ((0, 0),)
 
-    relation.step(tableau, Extension(goal, 1, 0))
+    tableau.apply(Extension(goal, 1, 0))
 
-    assert tableau.success
+    assert tableau.closed
     assert tableau.bindings.walk(X, goal) == (a, ())
 
 
@@ -78,11 +75,10 @@ def test_regularity_blocks_a_repeated_literal_on_a_branch() -> None:
         ("none", [Extension(goal, 1, 0)]),
     )
     for check, expected in cases:
-        relation = SymmetricClosure(matrix(*clauses), ProofSettings(regularity=check))
-        tableau = relation.initial()
-        relation.step(tableau, Start(0))
+        tableau = Tableau(matrix(*clauses), ProofSettings(regularity=check))
+        tableau.apply(Start(0))
 
-        assert relation.inferences(tableau) == expected
+        assert tableau.enabled_inferences() == expected
 
 
 def test_factorization_by_identity_and_by_unification() -> None:
@@ -93,61 +89,66 @@ def test_factorization_by_identity_and_by_unification() -> None:
         ("unify", True),
     )
     for test, allowed in cases:
-        relation = SymmetricClosure(matrix(*clauses), ProofSettings(factorization=test))
-        tableau = relation.initial()
-        relation.step(tableau, Start(0))
-        relation.step(tableau, Extension(left, 1, 0))
+        tableau = Tableau(matrix(*clauses), ProofSettings(factorization=test))
+        tableau.apply(Start(0))
+        tableau.apply(Extension(left, 1, 0))
 
-        inferences = relation.inferences(tableau)
+        inferences = tableau.enabled_inferences()
 
         assert (Factorization(right, left) in inferences) is allowed
         assert Extension(right, 1, 0) in inferences
 
 
 def test_a_reduction_closes_against_an_ancestor() -> None:
-    relation = SymmetricClosure(
+    tableau = Tableau(
         matrix((lit("p"),), (neg("p"), lit("q")), (neg("q"), neg("p"))),
         ProofSettings(regularity="none"),
     )
-    tableau = relation.initial()
-    relation.step(tableau, Start(0))
-    relation.step(tableau, Extension(((0, 0),), 1, 0))
-    relation.step(tableau, Extension(((0, 0), (1, 1)), 2, 0))
+    tableau.apply(Start(0))
+    tableau.apply(Extension(((0, 0),), 1, 0))
+    tableau.apply(Extension(((0, 0), (1, 1)), 2, 0))
     goal = ((0, 0), (1, 1), (2, 1))
 
-    assert Reduction(goal, ((0, 0),)) in relation.inferences(tableau)
+    assert Reduction(goal, ((0, 0),)) in tableau.enabled_inferences()
 
 
 def test_any_inference_nothing_depends_on_can_be_undone() -> None:
-    relation = SymmetricClosure(matrix((lit("p"), lit("q")), (neg("p"),), (neg("q"),)))
-    tableau = relation.initial()
-    relation.step(tableau, Start(0))
+    tableau = Tableau(matrix((lit("p"), lit("q")), (neg("p"),), (neg("q"),)))
+    tableau.apply(Start(0))
     first = Extension(((0, 0),), 1, 0)
     second = Extension(((0, 1),), 2, 0)
-    relation.step(tableau, first)
-    relation.step(tableau, second)
+    tableau.apply(first)
+    tableau.apply(second)
 
-    assert relation.undos(tableau) == [Undo(first), Undo(second)]
-    relation.step(tableau, Undo(first))
+    assert tableau.undos() == [Undo(first), Undo(second)]
+    tableau.apply(Undo(first))
     assert tableau.open_goals() == [((0, 0),)]
-    assert relation.undos(tableau) == [Undo(second)]
+    assert tableau.undos() == [Undo(second)]
 
 
 def test_the_start_set_and_the_order_of_goals() -> None:
     clauses = ((lit("p"), lit("q")), (neg("p"),), (neg("q"),), (lit("r"),))
-    positive = SymmetricClosure(matrix(*clauses, conjecture=(3,)))
-    conjecture = SymmetricClosure(
+    positive = Tableau(matrix(*clauses, conjecture=(3,)))
+    conjecture = Tableau(
         matrix(*clauses, conjecture=(3,)), ProofSettings(start="conjecture")
     )
 
-    assert positive.inferences(positive.initial()) == [Start(0), Start(3)]
-    assert conjecture.inferences(conjecture.initial()) == [Start(3)]
-    tableau = positive.initial()
-    positive.step(tableau, Start(0))
-    assert positive.inferences(tableau) == [
+    assert positive.enabled_inferences() == [Start(0), Start(3)]
+    assert conjecture.enabled_inferences() == [Start(3)]
+    positive.apply(Start(0))
+    assert positive.enabled_inferences() == [
         Extension(((0, 0),), 1, 0),
         Extension(((0, 1),), 2, 0),
     ]
+
+
+def test_the_actions_are_kept_until_the_next_step() -> None:
+    tableau = Tableau(matrix((lit("p"), lit("q")), (neg("p"),), (neg("q"),)))
+    first = tableau.actions()
+
+    assert tableau.actions() is first
+    tableau.apply(Start(0))
+    assert tableau.actions() == [*tableau.enabled_inferences(), *tableau.undos()]
 
 
 def _resolved(tableau: Tableau, bindings: Bindings) -> list[object]:
@@ -173,7 +174,7 @@ def _resolved(tableau: Tableau, bindings: Bindings) -> list[object]:
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_invariants_along_a_random_walk(check: RegularityCheck, seed: int) -> None:
     f = lambda term: Function("f", (term,))  # noqa: E731
-    relation = SymmetricClosure(
+    tableau = Tableau(
         matrix(
             (lit("p", X), lit("q", X)),
             (neg("p", a),),
@@ -184,20 +185,19 @@ def test_invariants_along_a_random_walk(check: RegularityCheck, seed: int) -> No
         ),
         ProofSettings(regularity=check),
     )
-    tableau = relation.initial()
     rng = random.Random(seed)
     for _ in range(150):
-        steps = relation.enabled(tableau)
-        assert steps == relation.enabled(tableau)
+        steps = tableau.actions()
+        assert steps == [*tableau.enabled_inferences(), *tableau.undos()]
         if not steps:
             break
         for undo in [s for s in steps if isinstance(s, Undo)][:3]:
             before = (tableau.key(), _resolved(tableau, tableau.bindings))
-            relation.step(tableau, undo)
-            assert undo.inference in relation.inferences(tableau)
-            relation.step(tableau, undo.inference)
+            tableau.apply(undo)
+            assert undo.inference in tableau.enabled_inferences()
+            tableau.apply(undo.inference)
             assert (tableau.key(), _resolved(tableau, tableau.bindings)) == before
-        relation.step(tableau, rng.choice(steps))
+        tableau.apply(rng.choice(steps))
         rebuilt = Bindings.from_equations(tableau.equations())
         assert rebuilt is not None
         assert _resolved(tableau, tableau.bindings) == _resolved(tableau, rebuilt)
@@ -205,28 +205,25 @@ def test_invariants_along_a_random_walk(check: RegularityCheck, seed: int) -> No
             assert regular(tableau)
 
 
-class _FullRegularity(SymmetricClosure):
+class _FullRegularity(Tableau):
     """The reference check: the whole tableau, after every candidate."""
 
-    def _admissible(
-        self,
-        tableau: Tableau,
-        inference: Inference,
-        index: RegularityIndex | None,
-    ) -> bool:
-        if not super()._admissible(tableau, inference, None):
+    __slots__ = ()
+
+    def _admissible(self, inference: Inference, index: RegularityIndex | None) -> bool:
+        if not super()._admissible(inference, None):
             return False
         if index is None:
             return True
-        equation = tableau.equation(inference)
-        added = [] if equation is None else tableau.bindings.unify(*equation)
+        equation = self.equation(inference)
+        added = [] if equation is None else self.bindings.unify(*equation)
         assert added is not None
-        tableau.add(inference)
+        self._add(inference)
         try:
-            return regular(tableau)
+            return regular(self)
         finally:
-            tableau.remove(inference.goal)
-            tableau.bindings.forget(added)
+            self._remove(inference.goal)
+            self.bindings.forget(added)
 
 
 @pytest.mark.parametrize("seed", range(3))
@@ -241,16 +238,17 @@ def test_the_incremental_regularity_check_admits_what_the_full_one_does(
         (neg("q", Z), lit("p", Z)),
         (neg("q", f(X)), neg("p", X)),
     )
-    incremental = SymmetricClosure(matrix(*clauses))
+    incremental = Tableau(matrix(*clauses))
     full = _FullRegularity(matrix(*clauses))
-    tableau = incremental.initial()
     rng = random.Random(seed)
     for _ in range(80):
-        assert incremental.inferences(tableau) == full.inferences(tableau)
-        steps = incremental.enabled(tableau)
+        assert incremental.enabled_inferences() == full.enabled_inferences()
+        steps = incremental.actions()
         if not steps:
             break
-        incremental.step(tableau, rng.choice(steps))
+        step = rng.choice(steps)
+        incremental.apply(step)
+        full.apply(step)
 
 
 def _derived(tableau: Tableau) -> tuple[list[Path], list[Path], dict[Path, bool]]:
@@ -290,7 +288,7 @@ def _derived(tableau: Tableau) -> tuple[list[Path], list[Path], dict[Path, bool]
 @pytest.mark.parametrize("seed", range(4))
 def test_the_stored_nodes_are_the_ones_the_inferences_give(seed: int) -> None:
     f = lambda term: Function("f", (term,))  # noqa: E731
-    relation = SymmetricClosure(
+    tableau = Tableau(
         matrix(
             (lit("p", X), lit("q", X)),
             (neg("p", a), lit("q", a)),
@@ -300,14 +298,13 @@ def test_the_stored_nodes_are_the_ones_the_inferences_give(seed: int) -> None:
         ),
         ProofSettings(regularity="none"),
     )
-    tableau = relation.initial()
     rng = random.Random(seed)
     for _ in range(80):
         nodes, open_goals, solved = _derived(tableau)
         assert tableau.nodes() == nodes
         assert tableau.open_goals() == open_goals
         assert {n: tableau.solved(n) for n in nodes} == solved
-        steps = relation.enabled(tableau)
+        steps = tableau.actions()
         if not steps:
             break
-        relation.step(tableau, rng.choice(steps))
+        tableau.apply(rng.choice(steps))

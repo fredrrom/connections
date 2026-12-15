@@ -1,19 +1,14 @@
 from __future__ import annotations
 
-from connections.problem.matrix import Clause, Literal, Matrix
-from connections.provers import (
-    LeanCopPolicy,
-    Observation,
-    Prover,
-    UndoPolicy,
-    UniformPolicy,
-    replay,
-)
-from connections.relations.proof import Start, SymmetricClosure, Undo
-from connections.relations.search.dfs import DepthFirst, DfsSettings
-from connections.syntax.formula import Atom, Function, Term, Variable
+import random
 
-X, Y = Variable("X"), Variable("Y")
+from connections.problem.matrix import Clause, Literal, Matrix
+from connections.provers import leancop, replay, run, undo, undo_weights, uniform
+from connections.syntax.formula import Atom, Function, Term, Variable
+from connections.tableau import DfsSettings, DfsTableau, Start, Tableau, Undo
+from tests.unit.tableau.cases import MATRICES
+
+X = Variable("X")
 a = Function("a")
 
 
@@ -30,60 +25,64 @@ def matrix(*clauses: tuple[Literal, ...]) -> Matrix:
 
 
 PROVABLE = matrix((lit("p", a),), (neg("p", X), lit("q", X)), (neg("q", a),))
+ID = DfsSettings(iterative_deepening=True)
 
 
-def test_leancop_on_dfs_with_id_proves_and_replay_gives_the_same_state() -> None:
-    relation = DepthFirst(PROVABLE, settings=DfsSettings(iterative_deepening=True))
-    prover = Prover(relation, LeanCopPolicy())
-
-    search = prover.search(100, record=True)
+def test_leancop_on_dfs_with_id_proves_and_replay_gives_the_same_states() -> None:
+    search = run(DfsTableau(PROVABLE, dfs=ID), leancop, 100)
 
     assert search.verdict == "proved"
-    assert search.trace is not None and len(search.trace) == search.steps
-    assert search.inferences + search.undos == search.steps
-    state = replay(relation, search.trace)
-    assert state.tableau.success
-    assert search.proof_inferences == len(state.tableau.inferences)
+    assert search.steps == len(search.labels) and search.undos > 0
+    x = DfsTableau(PROVABLE, dfs=ID)
+    for state, actions, label in replay(x, search.labels):
+        assert actions[0] == label
+        assert state is x
+    assert x.closed
 
 
-def test_a_search_is_fixed_by_its_seed_and_recording_changes_nothing() -> None:
-    prover = Prover(SymmetricClosure(PROVABLE), UniformPolicy())
+def test_a_search_is_fixed_by_its_seed() -> None:
+    first = run(Tableau(PROVABLE), uniform(random.Random(3)), 50)
+    again = run(Tableau(PROVABLE), uniform(random.Random(3)), 50)
 
-    first = prover.search(50, seed=3, record=True)
-    again = prover.search(50, seed=3, record=True)
-    fast = prover.search(50, seed=3)
-
-    assert first.trace == again.trace
-    assert (fast.verdict, fast.steps, fast.inferences, fast.undos) == (
-        first.verdict,
-        first.steps,
-        first.inferences,
-        first.undos,
-    )
-    assert fast.trace is None
+    assert first.labels == again.labels and first.verdict == again.verdict
 
 
 def test_the_budget_and_exhaustion_verdicts() -> None:
     looping = matrix((lit("p", a),), (neg("p", X), lit("p", Function("f", (X,)))))
-    relation = DepthFirst(looping, settings=DfsSettings(iterative_deepening=True))
-    assert Prover(relation, LeanCopPolicy()).search(40).verdict == "budget"
+    assert run(DfsTableau(looping, dfs=ID), leancop, 40).verdict == "budget"
 
-    hopeless = DepthFirst(matrix((lit("p"),), (neg("q"),)))
-    search = Prover(hopeless, LeanCopPolicy()).search(40)
-    assert search.verdict == "exhausted"
+    hopeless = DfsTableau(matrix((lit("p"),), (neg("q"),)))
+    assert run(hopeless, leancop, 40).verdict == "exhausted"
+
+
+def test_replay_rebuilds_the_actions_of_every_state() -> None:
+    walk = Tableau(MATRICES["walk"]())
+    rng = random.Random(1)
+    seen, labels = [], []
+    for _ in range(30):
+        actions = walk.actions()
+        if not actions or walk.closed:
+            break
+        seen.append(list(actions))
+        labels.append(rng.choice(actions))
+        walk.apply(labels[-1])
+
+    replayed = [
+        list(actions) for _, actions, _ in replay(Tableau(MATRICES["walk"]()), labels)
+    ]
+
+    assert len(seen) == 30 and replayed == seen
 
 
 def test_pi_undo_prefers_undo_on_large_tableaux_only() -> None:
-    relation = SymmetricClosure(matrix((lit("p"), lit("q")), (neg("p"),), (neg("q"),)))
-    tableau = relation.initial()
-    relation.step(tableau, Start(0))
-    steps = relation.enabled(tableau)
-    policy = UndoPolicy(c=1, delta=0.1)
+    x = Tableau(matrix((lit("p"), lit("q")), (neg("p"),), (neg("q"),)))
+    x.apply(Start(0))
+    actions = x.actions()
 
-    weights = policy.distribution(Observation(tableau, steps))
+    weights = undo_weights(x, actions, c=1, delta=0.1)
 
     assert abs(sum(weights) - 1) < 1e-9
-    undo_weight = sum(w for w, s in zip(weights, steps) if isinstance(s, Undo))
+    undo_weight = sum(w for w, s in zip(weights, actions) if isinstance(s, Undo))
     assert abs(undo_weight - 0.6) < 1e-9
-    small = UndoPolicy(c=5).distribution(Observation(tableau, steps))
-    assert small == [1 / len(steps)] * len(steps)
+    assert undo_weights(x, actions, c=5, delta=0.1) == [1 / len(actions)] * len(actions)
+    assert undo(random.Random(0), c=1)(x, actions) in actions

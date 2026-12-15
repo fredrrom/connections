@@ -1,24 +1,22 @@
-"""Provers: a search relation with a policy, the search loop and replay."""
+"""Provers: a state with a policy, the search loop and replay."""
 
 from connections.provers.policies import (
-    LeanCopPolicy,
-    Observation,
     Policy,
-    UndoPolicy,
-    UniformPolicy,
+    leancop,
+    undo,
+    undo_weights,
+    uniform,
 )
-from connections.provers.prover import Prover
-from connections.provers.record import Search, Verdict
-from connections.provers.replay import replay
+from connections.provers.run import Search, Verdict, replay, run
 
 __all__ = [
-    "LeanCopPolicy",
-    "Observation",
     "Policy",
-    "Prover",
     "Search",
-    "UndoPolicy",
-    "UniformPolicy",
     "Verdict",
+    "leancop",
     "replay",
+    "run",
+    "undo",
+    "undo_weights",
+    "uniform",
 ]
