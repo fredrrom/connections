@@ -14,7 +14,9 @@ TRACE_LEVEL = 5
 CLAUSIFICATION_TRACE_LOGGER_NAME = "connections.problem.clausify_trace"
 
 
-def trace(logger: logging.Logger, message: object, *args: object, **kwargs: Any) -> None:
+def trace(
+    logger: logging.Logger, message: object, *args: object, **kwargs: Any
+) -> None:
     logger.log(TRACE_LEVEL, message, *args, **kwargs)
 
 

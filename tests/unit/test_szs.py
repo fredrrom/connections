@@ -33,9 +33,7 @@ def test_no_step_left_says_no_proof_only_with_a_warrant():
     complete = DfsTableau(no_start, dfs=DfsSettings(iterative_deepening=True))
     assert _status(complete) is SZSStatus.COUNTER_SATISFIABLE
 
-    with_cut = DfsTableau(
-        no_start, dfs=DfsSettings(iterative_deepening=True, cut=True)
-    )
+    with_cut = DfsTableau(no_start, dfs=DfsSettings(iterative_deepening=True, cut=True))
     assert _status(with_cut) is SZSStatus.GAVE_UP
 
     restarted = DfsTableau(
