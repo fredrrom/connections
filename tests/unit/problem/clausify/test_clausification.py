@@ -21,7 +21,10 @@ from connections.syntax.formula import (
 )
 from connections.problem.matrix import Matrix
 from connections.problem.tptp.parser import parse_tptp_file
-from connections.problem.clausify.tracing import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
+from connections.problem.clausify.tracing import (
+    CLAUSIFICATION_TRACE_LOGGER_NAME,
+    TRACE_LEVEL,
+)
 
 
 def test_clausify_formula_returns_matrix():
@@ -285,3 +288,21 @@ def test_clausify_emits_matrix_construction_trace(tmp_path, caplog):
     assert "clausification.document.marker" not in caplog.messages
     assert caplog.messages[-1] == "clausification.done"
     assert len(matrix.clauses) > 0
+
+
+def test_conj_marks_the_negated_axioms_when_equality_axioms_make_an_implication(
+    tmp_path,
+):
+    # leanCoP adds the equality axioms before it marks the conjecture: a
+    # problem without a conjecture is ~F, which becomes EqAx => ~F when F uses
+    # equality, and conj then marks ~F (leancop_main.pl, def_mm.pl).
+    with_equality = tmp_path / "eq.p"
+    with_equality.write_text("fof(a1,axiom,a = b).\nfof(a2,axiom,p(a)).\n", "utf-8")
+    without = tmp_path / "noeq.p"
+    without.write_text("fof(a1,axiom,q(a)).\nfof(a2,axiom,p(a)).\n", "utf-8")
+
+    marked = clausify(parse_tptp_file(with_equality), mark_conjecture=True)
+    unmarked = clausify(parse_tptp_file(without), mark_conjecture=True)
+
+    assert marked.conjecture_clauses
+    assert not unmarked.conjecture_clauses

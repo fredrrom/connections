@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from typing import Literal as TypingLiteral, Sequence
 
-from connections.problem.clausify.tracing import TRACE_LEVEL, clausification_trace_logger, trace
+from connections.problem.clausify.tracing import (
+    TRACE_LEVEL,
+    clausification_trace_logger,
+    trace,
+)
 from connections.problem.clausify.conversion import (
     cnf_formula_to_literals as _cnf_formula_to_literals,
     dnf,
@@ -134,6 +138,20 @@ def make_matrix_from_document(
         combine_mode = "negated_axioms"
     _trace("clausification.document.combine", mode=combine_mode)
 
+    if normalized_logic in CLASSICAL_LOGICS:
+        # leanCoP adds the equality axioms first and marks the conjecture
+        # after (leancop_main.pl, then make_matrix in def_mm.pl), so the mark
+        # is set in make_matrix_from_formula, after the equality axioms.
+        matrix = make_matrix_from_formula(
+            combined,
+            translation=translation,
+            reorder=reorder,
+            mark_conjecture=mark_conjecture,
+            logic=logic,
+        )
+        matrix.source_has_conjecture = document.conjecture_formula is not None
+        return matrix
+
     if mark_conjecture and isinstance(combined, Impl):
         mark_conjecture_clauses = True
         marker = Atom("#")
@@ -194,8 +212,19 @@ def make_matrix_from_formula(
     translation: ClausificationTranslationMode = "default",
     reorder: int = 0,
     mark_conjecture_clauses: bool = False,
+    mark_conjecture: bool = False,
     logic: str = "classical",
 ) -> Matrix:
+    """The matrix of a formula, in leanCoP's clausal form (def_mm.pl).
+
+    ``mark_conjecture`` is leanCoP's conj: once the equality axioms are
+    added, a formula A => C becomes (A & #) => (# & C), whose clauses with
+    ``#`` are the conjecture clauses. A problem without a conjecture is
+    ~F, which the equality axioms make EqAx => ~F when F uses equality, so
+    then ~F is marked, as leanCoP marks it. ``mark_conjecture_clauses``
+    says the formula is already marked.
+    """
+
     normalized_logic = normalize_logic(logic)
     if normalized_logic not in CLASSICAL_LOGICS:
         return make_nonclassical_matrix_from_formula(
@@ -222,6 +251,11 @@ def make_matrix_from_formula(
     formula = with_equality
     formula = univar(formula)
     _trace("clausification.univar")
+    if mark_conjecture and isinstance(formula, Impl):
+        marker = Atom("#")
+        formula = Impl(And(formula.left, marker), And(marker, formula.right))
+        mark_conjecture_clauses = True
+        _trace("clausification.conjecture_marked")
 
     if translation == "nodef":
         nnf, _ = def_nnf(formula, mode="nnf")
@@ -370,9 +404,7 @@ def _build_matrix(
         free_variables = (
             _free_variables_for_literals(literals) if collect_free_variables else ()
         )
-        clauses.append(
-            Clause(literals, free_variables=free_variables)
-        )
+        clauses.append(Clause(literals, free_variables=free_variables))
     return Matrix(tuple(clauses))
 
 
