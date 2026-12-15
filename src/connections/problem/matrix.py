@@ -115,9 +115,6 @@ class Matrix:
     connection_graph: Dict[SignedPredicateSymbol, Tuple[LiteralPosition, ...]] = field(
         init=False, repr=False
     )
-    statically_filtered_connection_graph: Dict[
-        LiteralPosition, Tuple[LiteralPosition, ...]
-    ] = field(init=False, repr=False)
     positive_clauses: Tuple[int, ...] = field(init=False, repr=False)
     conjecture_clauses: Tuple[int, ...] = field(init=False, repr=False)
 
@@ -172,7 +169,6 @@ class Matrix:
     def __post_init__(self) -> None:
         self._digest: str | None = None
         self.connection_graph = self._build_connection_graph()
-        self.statically_filtered_connection_graph = {}
         self.positive_clauses = self._build_positive_clauses()
         self.conjecture_clauses = self._build_conjecture_clauses()
         if self.source_has_conjecture is None:
@@ -201,30 +197,6 @@ class Matrix:
             idx
             for idx, clause in enumerate(self.clauses)
             if clause.role == "conjecture"
-        )
-
-    def complements(self, clause_idx: int, lit_idx: int) -> Tuple[LiteralPosition, ...]:
-        key = (clause_idx, lit_idx)
-        if key not in self.statically_filtered_connection_graph:
-            literal = self.clauses[clause_idx].literals[lit_idx]
-            self.statically_filtered_connection_graph[key] = (
-                self._compatible_complements(literal)
-            )
-        return self.statically_filtered_connection_graph[key]
-
-    def _compatible_complements(self, literal: Literal) -> Tuple[LiteralPosition, ...]:
-        from connections.constraints.term import TermSubstitution
-
-        candidates = self.connection_graph.get(literal.complement_symbol, ())
-        if not candidates:
-            return ()
-        return tuple(
-            (clause_idx, lit_idx)
-            for clause_idx, lit_idx in candidates
-            if TermSubstitution.unifiable_from_empty(
-                older=literal,
-                newer=self.clauses[clause_idx].literals[lit_idx],
-            )
         )
 
     def __getitem__(self, idx: int | slice | Tuple[int, int]) -> Any:

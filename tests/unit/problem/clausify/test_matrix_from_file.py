@@ -5,8 +5,7 @@ import pytest
 from connections.problem.clausify import matrix_from_file
 from connections.problem.matrix import Matrix, SignedPredicateSymbol
 from connections.problem.tptp.parser import TPTPParseError
-from connections.environment.dynamics import start_clause_ids
-from connections.trace_logging import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
+from connections.problem.clausify.tracing import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
 
 
 def _assert_matrix_indices_consistent(matrix: Matrix) -> None:
@@ -57,7 +56,6 @@ def test_matrix_from_file_uses_direct_cnf_matrix_construction(tmp_path):
     _assert_matrix_indices_consistent(matrix)
     assert matrix.source_has_conjecture is False
     assert matrix.conjecture_clauses == (1,)
-    assert start_clause_ids(matrix, "conjecture") == (1,)
     assert [
         (clause.role, [str(literal) for literal in clause.literals])
         for clause in matrix.clauses

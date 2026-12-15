@@ -21,7 +21,7 @@ from connections.syntax.formula import (
 )
 from connections.problem.matrix import Matrix
 from connections.problem.tptp.parser import parse_tptp_file
-from connections.trace_logging import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
+from connections.problem.clausify.tracing import CLAUSIFICATION_TRACE_LOGGER_NAME, TRACE_LEVEL
 
 
 def test_clausify_formula_returns_matrix():

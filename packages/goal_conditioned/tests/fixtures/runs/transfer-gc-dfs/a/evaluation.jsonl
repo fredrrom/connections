@@ -1,2 +1,0 @@
-{"T": 10, "agent": "pi_dfs", "alpha": 0.5, "critic": "hindsight", "horizon": 100, "method": "GC", "problem": "/data/corpora/m2k/a.p", "proof_size": 5, "round": 2, "seconds": 0.01, "seed": 0, "solved": true, "split": "train", "status": "closed", "trajectory": 0}
-{"T": 20, "agent": "pi_leancop", "alpha": 0.5, "critic": "hindsight", "horizon": 100, "method": "GC", "problem": "/data/corpora/m2k/a.p", "proof_size": 5, "round": null, "seconds": 0.01, "seed": 0, "solved": true, "split": "train", "status": "closed", "trajectory": 0}

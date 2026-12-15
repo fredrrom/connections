@@ -35,7 +35,7 @@ Repository = "https://github.com/fredrrom/connections"
 Issues = "https://github.com/fredrrom/connections/issues"
 
 [project.scripts]
-connections-download-corpora = "connections.corpora:main"
+connections-download-corpora = "connections.problem.corpora:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -10,7 +10,7 @@ from connections.problem.clausify.translate import (
 from connections.syntax.logic import Domain, Logic
 from connections.problem.deep import call_with_deep_stack
 from connections.problem.matrix import Matrix
-from connections.trace_logging import TRACE_LEVEL, clausification_trace_logger, trace
+from connections.problem.clausify.tracing import TRACE_LEVEL, clausification_trace_logger, trace
 
 
 def matrix_from_file(

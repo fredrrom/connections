@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal as TypingLiteral, Sequence
 
-from connections.trace_logging import TRACE_LEVEL, clausification_trace_logger, trace
+from connections.problem.clausify.tracing import TRACE_LEVEL, clausification_trace_logger, trace
 from connections.problem.clausify.conversion import (
     cnf_formula_to_literals as _cnf_formula_to_literals,
     dnf,

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from connections.syntax.formula import Atom, Function, Prefix, Variable
 from connections.problem.matrix import Clause, Literal, Matrix, SignedPredicateSymbol
-from connections.environment.dynamics import start_clause_ids
 
 
 def _assert_matrix_indices_consistent(matrix: Matrix) -> None:
@@ -24,80 +23,6 @@ def _assert_matrix_indices_consistent(matrix: Matrix) -> None:
     assert matrix.connection_graph == expected_graph_frozen
     assert matrix.positive_clauses == tuple(expected_positive)
     assert matrix.conjecture_clauses == tuple(expected_conjecture)
-
-
-def test_matrix_complements():
-    x = Variable("X")
-    f = Function("f", (x,))
-    p = Literal(atom=Atom("p", (f,)), polarity=True)
-    q = Literal(atom=Atom("p", (f,)), polarity=False)
-    matrix = Matrix((Clause((p,)), Clause((q,))))
-    _assert_matrix_indices_consistent(matrix)
-    assert matrix.statically_filtered_connection_graph == {}
-    assert matrix.complements(0, 0) == ((1, 0),)
-    assert matrix.statically_filtered_connection_graph[(0, 0)] == ((1, 0),)
-
-
-def test_matrix_complements_prunes_empty_substitution_failures():
-    x = Variable("X")
-    y = Variable("Y")
-    z = Variable("Z")
-    p = Literal(atom=Atom("p", (Function("f", (x,)), y)), polarity=True)
-    incompatible_head = Literal(
-        atom=Atom("p", (Function("g", (x,)), z)),
-        polarity=False,
-    )
-    compatible_ground = Literal(
-        atom=Atom("p", (Function("f", (Function("a"),)), Function("b"))),
-        polarity=False,
-    )
-    compatible_variable = Literal(
-        atom=Atom("p", (Variable("W"), Function("b"))),
-        polarity=False,
-    )
-    matrix = Matrix(
-        (
-            Clause((p,)),
-            Clause((incompatible_head,)),
-            Clause((compatible_ground,)),
-            Clause((compatible_variable,)),
-        )
-    )
-
-    _assert_matrix_indices_consistent(matrix)
-    assert matrix.connection_graph[p.complement_symbol] == ((1, 0), (2, 0), (3, 0))
-    assert matrix.statically_filtered_connection_graph == {}
-    assert matrix.complements(0, 0) == ((2, 0), (3, 0))
-    assert matrix.statically_filtered_connection_graph[(0, 0)] == ((2, 0), (3, 0))
-
-
-def test_matrix_complements_prunes_repeated_variable_failures():
-    x = Variable("X")
-    p = Literal(atom=Atom("p", (x, x)), polarity=True)
-    incompatible = Literal(
-        atom=Atom("p", (Function("a"), Function("b"))),
-        polarity=False,
-    )
-    compatible = Literal(
-        atom=Atom("p", (Function("a"), Function("a"))),
-        polarity=False,
-    )
-    matrix = Matrix((Clause((p,)), Clause((incompatible,)), Clause((compatible,))))
-
-    _assert_matrix_indices_consistent(matrix)
-    assert matrix.statically_filtered_connection_graph == {}
-    assert matrix.complements(0, 0) == ((2, 0),)
-    assert matrix.statically_filtered_connection_graph[(0, 0)] == ((2, 0),)
-
-
-def test_matrix_complements_renames_variables_apart_between_sides():
-    x = Variable("X")
-    p = Literal(atom=Atom("p", (x,)), polarity=True)
-    q = Literal(atom=Atom("p", (Function("f", (x,)),)), polarity=False)
-    matrix = Matrix((Clause((p,)), Clause((q,))))
-
-    _assert_matrix_indices_consistent(matrix)
-    assert matrix.complements(0, 0) == ((1, 0),)
 
 
 def test_matrix_basic_indexing_and_iteration():
@@ -137,22 +62,6 @@ def test_matrix_role_indexes_expose_positive_and_conjecture_clauses():
     _assert_matrix_indices_consistent(matrix)
     assert matrix.positive_clauses == (0, 2)
     assert matrix.conjecture_clauses == (2,)
-
-def test_conjecture_start_selection_falls_back_to_positive_clauses():
-    matrix = Matrix((Clause((Literal(atom=Atom("p"), polarity=True),)),))
-
-    assert start_clause_ids(matrix, "conjecture") == (0,)
-
-
-def test_conjecture_start_selection_uses_conjecture_clauses_when_present():
-    ax = Clause((Literal(atom=Atom("p"), polarity=True),), role="axiom")
-    conj = Clause((Literal(atom=Atom("q"), polarity=True),), role="conjecture")
-    matrix = Matrix((ax, conj))
-
-    starts = start_clause_ids(matrix, "conjecture")
-    assert starts == (1,)
-    assert matrix.clauses[starts[0]].literals[0].atom.symbol == "q"
-
 
 def test_matrix_tracks_positive_and_conjecture_clauses_on_direct_init():
     pos = Clause((Literal(atom=Atom("p"), polarity=True),), role="axiom")
