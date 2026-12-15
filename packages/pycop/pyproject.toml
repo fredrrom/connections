@@ -1,10 +1,10 @@
 [project]
 name = "pycop"
 version = "0.1.0"
-description = "leanCoP-equivalent connection prover over connections, with a parity harness."
+description = "Our connection prover as an application, with the comparisons against leanCoP 2.1 (Chapter 3)."
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Fredrik Rømming", email = "fr409@cam.ac.uk" },
 ]

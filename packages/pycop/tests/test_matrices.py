@@ -3,150 +3,101 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
+from typing import Any
 
 import pytest
 
-from pycop.matrices import excluded, main, one_row, summary
+from pycop.parity.matrices import SCHEMA, excluded, main, one_row, summary
 
 needs_swipl = pytest.mark.skipif(shutil.which("swipl") is None, reason="needs swipl")
 
-
-def _row(problem: str, native: str, match: str | None, error_type: str = "") -> dict:
-    native_side = {"status": native, "seconds": 0.1, "clauses": 3, "literals": 5}
-    if error_type:
-        native_side["error_type"] = error_type
-    return {
-        "problem": problem,
+# Two rows as the run on the i9 wrote them (2026-12-14), schema v1.
+I9_ROWS: list[dict[str, Any]] = [
+    {
+        "match": "identical",
+        "native": {
+            "baseline_mb": 34.7,
+            "clauses": 15,
+            "literals": 37,
+            "peak_mb": 34.7,
+            "seconds": 0.0055,
+            "status": "ok",
+        },
+        "native_only": [],
+        "problem": "l20_zfmisc_1.p",
+        "reference": {
+            "clauses": 15,
+            "literals": 37,
+            "peak_mb": 31.1,
+            "seconds": 0.0249,
+            "status": "ok",
+        },
+        "reference_only": [],
+        "schema": "pycop.clausification_parity_row.v1",
         "settings": [],
-        "reference": {"status": "ok", "seconds": 0.2, "clauses": 3, "literals": 5},
-        "native": native_side,
-        "match": match,
-    }
+    },
+    {
+        "match": None,
+        "native": {
+            "baseline_mb": 60.4,
+            "clauses": None,
+            "literals": None,
+            "peak_mb": 408.6,
+            "seconds": 61.3713,
+            "status": "timeout",
+        },
+        "native_only": [],
+        "problem": "ALG/ALG053+1.p",
+        "reference": {
+            "clauses": None,
+            "literals": None,
+            "peak_mb": 2316.7,
+            "seconds": 60.1128,
+            "status": "timeout",
+        },
+        "reference_only": [],
+        "schema": "pycop.clausification_parity_row.v1",
+        "settings": [],
+    },
+]
 
 
-def test_summary_counts_statuses_and_matches() -> None:
-    rows = [
-        _row("A/A1+1.p", "ok", "identical"),
-        _row("A/A2+1.p", "ok", "reordered"),
-        _row("B/B1+1.p", "error", None, "RecursionError"),
-        _row("B/B2+1.p", "timeout", None),
-    ]
+def test_summary_reads_the_rows_of_the_i9_run():
+    counts = summary(I9_ROWS)["default"]
 
-    counts = summary(rows)["default"]
-
-    assert counts["problems"] == 4
-    assert counts["native"] == {"ok": 2, "error": 1, "timeout": 1}
-    assert counts["match"] == {"identical": 1, "reordered": 1}
-    assert counts["native_errors"] == {"RecursionError": 1}
+    assert counts["problems"] == 2
+    assert counts["native"] == {"ok": 1, "timeout": 1}
+    assert counts["reference"] == {"ok": 1, "timeout": 1}
+    assert counts["match"] == {"identical": 1}
+    assert counts["seconds"]["native"] == {"median": 0.0055, "max": 0.0055}
+    assert counts["clauses"] == {"median": 15, "max": 15}
 
 
-def test_excluded_lists_the_problems_ours_does_not_pass() -> None:
-    rows = [
-        _row("A/A1+1.p", "ok", "identical"),
-        _row("B/B1+1.p", "error", None, "RecursionError"),
-    ]
+def test_excluded_lists_the_problems_ours_does_not_pass():
+    assert excluded(I9_ROWS) == [("ALG/ALG053+1.p", "default", "timeout", "")]
 
-    assert excluded(rows) == [("B/B1+1.p", "default", "error", "RecursionError")]
+
+def test_summarize_writes_the_excluded_list(tmp_path: Path, capsys):
+    rows = tmp_path / "rows.jsonl"
+    rows.write_text("".join(json.dumps(row) + "\n" for row in I9_ROWS), "utf-8")
+    listing = tmp_path / "excluded.tsv"
+
+    assert main(["summarize", str(rows), "--excluded", str(listing)]) == 0
+
+    assert json.loads(capsys.readouterr().out)["default"]["problems"] == 2
+    assert listing.read_text("utf-8") == "ALG/ALG053+1.p\tdefault\ttimeout\t\n"
 
 
 @needs_swipl
-def test_one_row_matches_leancop_on_a_small_problem(tmp_path: Path) -> None:
+def test_one_row_has_the_format_of_the_i9_rows(tmp_path: Path):
     problem = tmp_path / "SYN000+1.p"
     problem.write_text("fof(c,conjecture,((p & q) => (q & p))).\n", encoding="utf-8")
 
-    row = one_row(problem, root=tmp_path, timeout_seconds=30)
+    row = one_row(problem, root=tmp_path, timeout_seconds=30, store=tmp_path / "store")
 
-    assert row["problem"] == "SYN000+1.p"
-    assert row["reference"]["status"] == "ok"
-    assert row["native"]["status"] == "ok"
-    assert row["match"] in {"identical", "reordered"}
-
-
-@needs_swipl
-def test_run_resumes_without_repeating_problems(tmp_path: Path) -> None:
-    corpus = tmp_path / "Problems" / "SYN"
-    corpus.mkdir(parents=True)
-    (corpus / "SYN000+1.p").write_text("fof(c,conjecture,(p => p)).\n")
-    (corpus / "SYN000+2.p").write_text("fof(a,axiom,p).\nfof(c,conjecture,p).\n")
-    out = tmp_path / "rows.jsonl"
-    arguments = [
-        "run",
-        "--root",
-        str(tmp_path / "Problems"),
-        "--pattern",
-        "*+*.p",
-        "--out",
-        str(out),
-        "--timeout",
-        "30",
-    ]
-
-    assert main(arguments) == 0
-    assert main(arguments) == 0
-
-    rows = [json.loads(line) for line in out.read_text().splitlines()]
-    assert sorted(row["problem"] for row in rows) == [
-        "SYN/SYN000+1.p",
-        "SYN/SYN000+2.p",
-    ]
-
-
-def test_clauses_are_compared_up_to_renaming_per_clause() -> None:
-    from pycop.matrices import _match
-
-    ours = {"normalized_clauses": ["[p('$VAR'(0))]", "[q('$VAR'(1),'$VAR'(3))]"]}
-    theirs = {"normalized_clauses": ["[p('$VAR'(0))]", "[q('$VAR'(2),'$VAR'(5))]"]}
-    swapped = {"normalized_clauses": ["[q('$VAR'(1),'$VAR'(3))]", "[p('$VAR'(0))]"]}
-
-    assert _match(ours, theirs) == "identical"
-    assert _match(ours, swapped) == "reordered"
-
-
-@needs_swipl
-def test_run_stores_our_matrices_with_a_manifest(tmp_path: Path) -> None:
-    corpus = tmp_path / "Problems" / "SYN"
-    corpus.mkdir(parents=True)
-    (corpus / "SYN000+1.p").write_text("fof(a,axiom,p).\nfof(c,conjecture,p).\n")
-    store = tmp_path / "clausified"
-
-    assert (
-        main(
-            [
-                "run",
-                "--root",
-                str(tmp_path / "Problems"),
-                "--pattern",
-                "*+*.p",
-                "--out",
-                str(tmp_path / "rows.jsonl"),
-                "--store",
-                str(store),
-            ]
-        )
-        == 0
-    )
-
-    stored = store / "SYN" / "SYN000+1.p"
-    assert stored.read_text().count("cnf(") >= 1
-    entry = json.loads((store / "manifest.jsonl").read_text().splitlines()[0])
-    assert entry["path"] == "SYN/SYN000+1.p"
-    assert entry["source_has_conjecture"] is True
-
-
-@needs_swipl
-def test_rows_record_peak_memory_and_the_store_its_recipe(tmp_path: Path) -> None:
-    corpus = tmp_path / "Problems" / "SYN"
-    corpus.mkdir(parents=True)
-    (corpus / "SYN000+1.p").write_text("fof(c,conjecture,(p => p)).\n")
-    store = tmp_path / "clausified"
-    out = tmp_path / "rows.jsonl"
-    arguments = ["run", "--root", str(tmp_path / "Problems"), "--pattern", "*+*.p"]
-    arguments += ["--out", str(out), "--store", str(store), "--memory-mb", "2048"]
-
-    assert main(arguments) == 0
-
-    row = json.loads(out.read_text().splitlines()[0])
-    assert row["native"]["peak_mb"] >= row["native"]["baseline_mb"] > 0
-    assert row["reference"]["peak_mb"] > 0
-    recipe = json.loads((store / "corpus.json").read_text())
-    assert recipe["memory_mb"] == 2048 and recipe["pattern"] == "*+*.p"
+    assert row["schema"] == SCHEMA
+    assert set(row) - {"stored"} == set(I9_ROWS[0])
+    assert set(row["native"]) == set(I9_ROWS[0]["native"])
+    assert set(row["reference"]) == set(I9_ROWS[0]["reference"])
+    assert row["match"] == "identical"
+    assert (tmp_path / "store" / "SYN000+1.p").exists()

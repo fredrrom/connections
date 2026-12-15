@@ -1,115 +1,45 @@
 # pycop
 
-A leanCoP-equivalent connection prover built on
-[`connections`](https://github.com/fredrrom/connections), with the parity
-harness that checks the equivalence claim against the leanCoP family.
+Our connection prover, built on [`connections`](../../README.md), as a
+command, with Chapter 3's comparisons against leanCoP 2.1.
 
 ```bash
-uv run pycop path/to/problem.p classical
+uv run --package pycop pycop prove path/to/problem.p                  # leanCoP's [cut,comp(7)]
+uv run --package pycop pycop prove path/to/problem.p --leancop '[cut]'
+uv run --package pycop pycop prove path/to/problem.p --config run.toml
 ```
 
-The claim is **parity of inference step ordering**: on a supported problem,
-pycop takes the same inference steps, in the same order, as the reference
-prover. The trace harness checks exactly that, comparing the two event sequences
-for equality and reporting the first index at which they diverge.
+A configuration (`pycop/config.py`) is the clausal form, the proof
+settings, the search settings (or `-||-` without a search), the policy and
+the step budget H. It is read from a TOML run file or from leanCoP's
+options. leanCoP is a Prolog program; its options name the settings of our
+prover that model its search (`scut` is not modelled).
 
-That is a claim about search, not about source. Matrix preprocessing owns
-translation, conjecture-start behaviour, and ordering; the policy owns
-depth-first continuation, iterative deepening, cut and scut, start selection,
-and open-leaf selection; the calculus owns legality, unification, regularity,
-factorization scope, and undo. The Prolog control flow is not reproduced; the
-step sequence it produces is.
+## Parity with leanCoP 2.1
 
-Documentation: <https://fredrrom.github.io/connections/packages/pycop/>
+leanCoP 2.1's sources are in `leancop21/`, instrumented to print the events
+of its search (see `leancop21/NOTICE.md`). SWI-Prolog must be installed.
 
-## CLI
+- **Matrices** (Table 3.2): our clausification against leanCoP's, per
+  problem, compared up to renaming within each clause.
 
-Run the pyCoP prover on a TPTP problem:
+  ```bash
+  uv run --package pycop pycop parity matrices run --root corpora/raw/m2k \
+      --out m2k-default.jsonl --cpus 0-7,10-25 --timeout 60 --memory-mb 4096
+  uv run --package pycop pycop parity matrices summarize m2k-default.jsonl
+  ```
 
-```bash
-uv run pycop Problems/SYN/SYN001+1.p classical
-```
+- **Traces** (Table 3.3): with leanCoP's regularity check, our DFS with
+  iterative deepening under leanCoP's order should take leanCoP's steps.
+  The curated cases run by default; corpora with `run`.
 
-Run a single leanCoP strategy:
+  ```bash
+  uv run --package pycop pycop parity traces
+  uv run --package pycop pycop parity traces one path/to/problem.p --setting cut --setting 'comp(7)'
+  uv run --package pycop pycop parity traces run --root corpora/raw/m2k --out m2k.jsonl \
+      --setting cut --setting 'comp(7)'
+  uv run --package pycop pycop parity traces summarize m2k.jsonl
+  ```
 
-```bash
-uv run pycop Problems/SYN/SYN001+1.p classical \
-  --settings cut \
-  --settings 'comp(7)'
-```
-
-Run a schedule:
-
-```bash
-uv run pycop Problems/SYN/SYN001+1.p classical \
-  --schedule classical
-```
-
-Run over a directory or file list and write corpus rows:
-
-```bash
-uv run pycop Problems/SYN --out artifacts/corpus/syn.jsonl --steps 1000 --overwrite
-```
-
-Download benchmark corpora:
-
-```bash
-uv run connections-download-corpora --list
-```
-
-Supported logic arguments are `classical`, `intuitionistic`, `D`, `T`, `S4`,
-and `S5`. Supported domain arguments are `constant`, `cumulative`, and
-`varying`.
-
-Supported input formats: [TPTP](https://www.tptp.org) `fof` and `cnf` for classical, [ILTP](http://www.iltp.de) `fof` input for intuitionistic, and [QMLTP](http://www.iltp.de/qmltp/) `qmf` input for modal.
-
-## Contents
-
-    pycop/
-        cli.py            argument parsing, schedule selection, SZS, exit code
-        schedule.py       named strategy schedules
-        settings_codec.py leanCoP-style settings
-        runs/             corpus selection, run rows, profiling, benchmarks
-        parity/           the reference-prover harness
-
-## Bundled reference provers
-
-`parity/` vendors three leanCoP-family provers as correctness oracles, so parity
-results are reproducible against a fixed reference rather than whatever happens
-to be installed:
-
-| | | |
-|---|---|---|
-| leanCoP 2.1 | classical | <https://www.leancop.de> |
-| ileanCoP 1.2 | intuitionistic | <https://www.leancop.de/ileancop/> |
-| MleanCoP 1.3 | modal D, T, S4, S5 | <https://www.leancop.de/mleancop/> |
-
-All three are by **Jens Otten** and distributed under the **GNU General Public
-License**. `pycop` is GPL-3.0-or-later, so redistributing them here is
-compatible. They are not part of the `pycop` or `connections` API.
-
-Four of those files are modified. We added trace events and step budgets so a
-reference run emits the same search events the native prover does, which is what
-makes trace parity checkable at all; the instrumentation does not change the
-search these provers perform. Each modified file says so in its header.
-
-Provenance, copyright ranges, the full file inventory, and the list of changes
-are in
-[`reference/NOTICE.md`](reference/NOTICE.md).
-
-If you are citing the reference provers rather than this software, cite Otten's
-papers for the respective systems.
-
-## Parity
-
-Developer diagnostics rather than tests: they need SWI-Prolog on `PATH` and a
-problem corpus.
-
-```bash
-uv run python -m pycop.parity.run_all --json
-uv run python -m pycop.parity.run_all --only matrix --json
-```
-
-## License
-
-GPL-3.0-or-later. See `LICENSE` in the repository root.
+`scripts/clausification.sh` and `scripts/parity.sh` run both over the
+corpora of the experiments.

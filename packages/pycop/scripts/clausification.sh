@@ -6,7 +6,7 @@
 # comparison go to $OUT. Run from the repository root on the experiment
 # machine, with the corpora under $CORPORA/raw (connections-download-corpora):
 #   OUT=~/runs/clausification CPUS=0-7,10-25 packages/pycop/scripts/clausification.sh
-# Summarize with: pycop clausify summarize $OUT/<corpus>-<form>.jsonl
+# Summarize with: pycop parity matrices summarize $OUT/<corpus>-<form>.jsonl
 set -u
 : "${OUT:?set OUT to the output directory for the rows}"
 CORPORA="${CORPORA:-corpora}"
@@ -27,7 +27,7 @@ run_corpus() {  # name root pattern [source directory for includes]
     local args=()
     [ "$form" = conj ] && args+=(--setting conj)
     [ -n "$source" ] && args+=(--source-dir "$source")
-    uv run -q --package pycop pycop clausify run \
+    uv run -q --package pycop pycop parity matrices run \
       --root "$root" --pattern "$pattern" \
       --out "$OUT/$name-$form.jsonl" \
       --store "$CORPORA/clausified/$name/$form" \

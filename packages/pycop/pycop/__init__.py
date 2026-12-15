@@ -1,19 +1,7 @@
-from __future__ import annotations
+"""pyCoP: our connection prover as an application, and Chapter 3's comparisons.
 
-from importlib import import_module
-from typing import Any
-
-_EXPORTS = {
-    "LeancopSettingsCodec": "pycop.settings_codec",
-}
-
-__all__ = sorted(_EXPORTS)
-
-
-def __getattr__(name: str) -> Any:
-    module_path = _EXPORTS.get(name)
-    if module_path is None:
-        raise AttributeError(name)
-    value = getattr(import_module(module_path), name)
-    globals()[name] = value
-    return value
+``config`` says how the prover is configured (from a run file or from
+leanCoP's options), ``cli`` is the ``pycop`` command, and ``parity`` holds
+the comparisons with leanCoP 2.1: its matrices (Table 3.2) and its search,
+step for step (Table 3.3).
+"""
