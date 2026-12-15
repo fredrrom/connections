@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
+
 from lark import Transformer, Tree, v_args
 
 from connections.syntax.formula import (
@@ -20,6 +22,42 @@ from connections.syntax.formula import (
     Term,
     Variable,
 )
+
+
+class QuotedAtom(str):
+    """The text of a single-quoted TPTP atom, without its quotes."""
+
+
+class DistinctObject(str):
+    """The text of a TPTP distinct object, without its double quotes."""
+
+
+_LOWER_WORD = re.compile(r"[a-z][A-Za-z0-9_]*")
+_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
+
+
+def _unescape(text: str) -> str:
+    """Quoted text without its escapes (TPTP has only ``\\\\``, ``\\'``, ``\\"``)."""
+
+    return _ESCAPE.sub(r"\1", text)
+
+
+def canonical_symbol(name: str) -> str:
+    """The symbol of a TPTP constant, functor or predicate.
+
+    One symbol per TPTP term, as leanCoP's reader (Prolog's) distinguishes
+    them: a single-quoted atom whose text is a lower word is that word
+    (``'abc'`` and ``abc`` are one atom); any other single-quoted atom keeps
+    its quotes, so ``'0'`` is not the number ``0``; a distinct object keeps
+    its double quotes, so ``"apple"`` is not the atom ``apple``. Lower words,
+    dollar words and numbers are their own text.
+    """
+
+    if isinstance(name, DistinctObject):
+        return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if isinstance(name, QuotedAtom) and not _LOWER_WORD.fullmatch(name):
+        return "'" + name.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return str(name)
 
 
 @dataclass(frozen=True)
@@ -77,12 +115,10 @@ class TptpToIRTransformer(Transformer):
         return Tree(data, children)
 
     def SINGLE_QUOTED(self, token):
-        value = str(token)
-        return value[1:-1].replace("\\'", "'").replace("\\\\", "\\")
+        return QuotedAtom(_unescape(str(token)[1:-1]))
 
     def DISTINCT_OBJECT(self, token):
-        value = str(token)
-        return value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        return DistinctObject(_unescape(str(token)[1:-1]))
 
     def tptp_file(self, *items):
         return TptpFile(
@@ -203,8 +239,8 @@ class TptpToIRTransformer(Transformer):
 
     def term_tuple(self, symbol, args=None) -> tuple[str, tuple[Term, ...]]:
         if args is None:
-            return str(symbol), tuple()
-        return str(symbol), tuple(args)
+            return canonical_symbol(symbol), tuple()
+        return canonical_symbol(symbol), tuple(args)
 
     def fof_atomic_formula(self, part):
         if isinstance(part, tuple) and len(part) == 2:

@@ -63,3 +63,20 @@ def test_conjecture_clauses_keep_their_role(tmp_path: Path) -> None:
 
     assert any(clause.role == "conjecture" for clause in matrix.clauses)
     assert _canonical(stored) == _canonical(matrix)
+
+
+def test_constants_of_every_kind_read_back_as_they_were(tmp_path: Path) -> None:
+    # A distinct object stays a distinct object, a quoted numeral an atom, and
+    # a real or rational a number, so the stored matrix is the parsed one.
+    source = (
+        "fof(a1,axiom,(p(\"Apple\") & p('0') & p(0) & p(37.5) & p(1/2)"
+        " & p('AuntAgatha') & p('it\\'s') & '@<_x'(a))).\n"
+        "fof(c,conjecture,q).\n"
+    )
+
+    matrix, stored = _round_trip(tmp_path, source)
+
+    assert _canonical(stored) == _canonical(matrix)
+    written = (tmp_path / "stored" / "SYN000+1.p").read_text("utf-8")
+    for text in ('p("Apple")', "p('0')", "p(0)", "p(37.5)", "p(1/2)", "'@<_x'(a)"):
+        assert text in written

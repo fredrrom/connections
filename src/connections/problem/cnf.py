@@ -20,7 +20,10 @@ from connections.syntax.formula import Function, Term, Variable
 
 _LOWER_WORD = re.compile(r"[a-z][A-Za-z0-9_]*")
 _DOLLAR_WORD = re.compile(r"\$\$?[a-z][A-Za-z0-9_]*")
-_INTEGER = re.compile(r"[+-]?[0-9]+")
+_NUMBER = re.compile(
+    r"[+-]?(?:[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+"
+    r"|[0-9]+/[1-9][0-9]*|[0-9]+)"
+)
 
 
 def matrix_to_cnf(matrix: Matrix, *, comment: str | None = None) -> str:
@@ -75,10 +78,18 @@ def _term(term: Term, names: dict[Variable, str]) -> str:
 
 
 def _symbol(symbol: str) -> str:
+    """A symbol in TPTP syntax.
+
+    The parser's symbols already are (``canonical_symbol``): quoted atoms and
+    distinct objects keep their quotes, numbers are their text. Any other
+    symbol, such as one a caller made, is quoted when it is not a word.
+    """
+
     if (
-        _LOWER_WORD.fullmatch(symbol)
+        symbol[:1] in ("'", '"')
+        or _LOWER_WORD.fullmatch(symbol)
         or _DOLLAR_WORD.fullmatch(symbol)
-        or _INTEGER.fullmatch(symbol)
+        or _NUMBER.fullmatch(symbol)
     ):
         return symbol
     return "'" + symbol.replace("\\", "\\\\").replace("'", "\\'") + "'"

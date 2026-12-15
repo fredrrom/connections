@@ -307,3 +307,41 @@ def test_the_one_pass_parser_gives_the_tree_parsers_result() -> None:
     )
 
     assert parse_tptp(text) == TptpToIRTransformer().transform(PARSER.parse(text))
+
+
+def test_quoted_atoms_distinct_objects_and_numbers_stay_apart():
+    # leanCoP reads TPTP with Prolog's reader, where "apple" (a string),
+    # apple and 'apple' (one atom), '0' (an atom) and 0 (a number) are four
+    # terms. The parser keeps them four symbols.
+    document = parse_tptp(
+        "fof(a,axiom,(p(\"apple\") & p(apple) & p('apple') & p('0') & p(0)"
+        " & p('A b') & p('it\\'s') & q(\"say \\\"hi\\\"\")))."
+    )
+    statement = document.items[0]
+    assert isinstance(statement, StmtFOF)
+    formula = statement.formula
+    symbols: list[str] = []
+    stack = [formula]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, Atom):
+            symbols.extend(arg.symbol for arg in current.args)
+        else:
+            stack.extend(
+                getattr(current, name)
+                for name in ("right", "left")
+                if hasattr(current, name)
+            )
+
+    assert symbols == [
+        '"apple"',
+        "apple",
+        "apple",
+        "'0'",
+        "0",
+        "'A b'",
+        "'it\\'s'",
+        '"say \\"hi\\""',
+    ]
+    assert Function('"apple"') != Function("apple")
+    assert Function("'0'") != Function("0")
