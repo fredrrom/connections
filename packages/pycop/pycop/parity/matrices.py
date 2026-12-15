@@ -3,7 +3,9 @@
 For each problem a worker process builds leanCoP's matrix (its translator in
 SWI-Prolog, ``prolog.matrix``) and ours (``connections.problem``), each under
 a time limit and ours under a memory limit, and compares the two after
-renaming each clause's variables apart and normalising generated names:
+renaming each clause's variables apart and normalising generated names. Our
+matrix is printed as SWI-Prolog's write_canonical prints the terms leanCoP
+reads (``prolog_symbol``), so equal clauses print equal:
 ``identical`` (the same clauses in the same order), ``reordered`` or
 ``different``. Each problem gives one JSON row (schema
 ``pycop.clausification_parity_row.v1``); with ``--store`` our matrix is also
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -329,10 +332,11 @@ class _Printer:
 
     def literal(self, literal: Literal) -> str:
         atom = literal.atom
+        name = prolog_symbol(atom.symbol)
         text = (
-            atom.symbol
+            name
             if not atom.args
-            else f"{atom.symbol}({','.join(self.term(arg) for arg in atom.args)})"
+            else f"{name}({','.join(self.term(arg) for arg in atom.args)})"
         )
         return text if literal.polarity else f"-({text})"
 
@@ -341,10 +345,108 @@ class _Printer:
             number = self._variables.setdefault(term, len(self._variables))
             return f"'$VAR'({number})"
         if type(term) is Function:
+            name = prolog_symbol(term.symbol)
             if not term.args:
-                return term.symbol
-            return f"{term.symbol}({','.join(self.term(arg) for arg in term.args)})"
+                return name
+            return f"{name}({','.join(self.term(arg) for arg in term.args)})"
         raise TypeError(f"unsupported term: {term!r}")
+
+
+# A symbol as SWI-Prolog's write_canonical prints the term leanCoP reads.
+#
+# leanCoP reads a TPTP problem with Prolog's reader and its dump prints the
+# matrix with write_canonical. Our symbols are TPTP text (the parser's
+# canonical_symbol), so each is printed as that Prolog term prints: an atom
+# quoted exactly when Prolog would quote it, a distinct object as a string,
+# and a number as the number (or compound) Prolog's reader makes of the same
+# text. Checked against SWI-Prolog 9 and 10.
+
+_SYMBOL_CHARS = frozenset("#$&*+-./:<=>?@^~\\")
+_SOLO = frozenset({"!", ";", "{}"})
+_NUMBER = re.compile(
+    r"[+-]?(?:[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+"
+    r"|[0-9]+/[1-9][0-9]*|[0-9]+)"
+)
+_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
+
+
+def prolog_symbol(symbol: str) -> str:
+    """How write_canonical prints the Prolog term of a TPTP symbol."""
+
+    if symbol.startswith('"') and symbol.endswith('"') and len(symbol) > 1:
+        return _quoted(_ESCAPE.sub(r"\1", symbol[1:-1]), '"')
+    if symbol.startswith("'") and symbol.endswith("'") and len(symbol) > 1:
+        return prolog_atom(_ESCAPE.sub(r"\1", symbol[1:-1]))
+    if _NUMBER.fullmatch(symbol):
+        return prolog_number(symbol)
+    return prolog_atom(symbol)
+
+
+def prolog_atom(name: str) -> str:
+    """An atom as write_canonical prints it: quoted unless it reads back bare."""
+
+    if name in _SOLO:
+        return name
+    if name and name[0].islower() and all(c.isalnum() or c == "_" for c in name):
+        return name
+    if (
+        name
+        and all(c in _SYMBOL_CHARS for c in name)
+        and name != "."
+        and not name.startswith("/*")
+    ):
+        return name
+    return _quoted(name, "'")
+
+
+def prolog_number(text: str) -> str:
+    """The term Prolog reads from TPTP number text, as write_canonical prints it.
+
+    ``-5`` is a negative integer but ``+5`` is the compound ``+(5)``; a
+    rational ``n/d`` is the compound ``/(n,d)``; a real is a float.
+    """
+
+    if "/" in text:
+        numerator, denominator = text.split("/")
+        return f"/({prolog_number(numerator)},{denominator})"
+    if text.startswith("+"):
+        return f"+({prolog_number(text[1:])})"
+    if re.fullmatch(r"-?[0-9]+", text):
+        return str(int(text))
+    return prolog_float(float(text))
+
+
+def prolog_float(value: float) -> str:
+    """A float as SWI-Prolog prints it: the shortest digits that read back,
+    fixed notation from 1e-4 up to (not including) 1e15, otherwise one digit,
+    a point and a signed exponent."""
+
+    sign = "-" if str(value).startswith("-") else ""
+    if value == 0:
+        return f"{sign}0.0"
+    _, digit_tuple, exponent = Decimal(repr(abs(value))).normalize().as_tuple()
+    digits = "".join(map(str, digit_tuple))
+    assert isinstance(exponent, int)
+    scientific = len(digits) - 1 + exponent
+    if scientific >= 15 or scientific < -4:
+        mantissa = digits[0] + "." + (digits[1:] or "0")
+        return f"{sign}{mantissa}e{'+' if scientific >= 0 else '-'}{abs(scientific)}"
+    point = scientific + 1
+    if point <= 0:
+        return f"{sign}0.{'0' * -point}{digits}"
+    if point >= len(digits):
+        return f"{sign}{digits}{'0' * (point - len(digits))}.0"
+    return f"{sign}{digits[:point]}.{digits[point:]}"
+
+
+def _quoted(text: str, quote: str) -> str:
+    escaped = (
+        text.replace("\\", "\\\\")
+        .replace(quote, "\\" + quote)
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
+    return quote + escaped + quote
 
 
 def _print_matrix(matrix: Matrix) -> list[str]:
