@@ -1,9 +1,8 @@
 # Contributing
 
-`connections` provides classical, intuitionistic, and modal connection-tableaux
-construction primitives for proof-search control. It
-includes `pycop` support for leanCoP 2.1, iLeanCoP 1.3, and mLeanCoP 1.2
-behavior inside the same prover, policy, state, and dynamics framework.
+`connections` is a prover for clausal connection tableaux in classical
+first-order logic, built as a library. `pycop` is its command and its
+comparisons with leanCoP 2.1.
 
 ## Development Setup
 
@@ -17,19 +16,18 @@ The fast local checks are:
 
 ```bash
 uv run pytest tests
+uv run --package pycop pytest packages/pycop/tests
 uv run ruff check .
 uv run ty check
-uv build
 uv run --group docs mkdocs build --strict -f docs/mkdocs.yml
 ```
 
-Do not edit the bundled Prolog reference provers under
-`packages/pycop/reference/`. Local SWI-Prolog
-compatibility adapters belong under `packages/pycop/reference/helpers/`. The bundled provers are Jens Otten's, under the
-GNU General Public License; their provenance and the four files carrying local
-parity instrumentation are recorded in
-`packages/pycop/reference/NOTICE.md`, which must be
-updated alongside any further change.
+Do not edit the bundled leanCoP 2.1 sources under
+`packages/pycop/leancop21/`. Local SWI-Prolog compatibility adapters belong
+under `packages/pycop/leancop21/helpers/`. leanCoP is Jens Otten's, under
+the GNU General Public License; its provenance and the file carrying local
+parity instrumentation are recorded in `packages/pycop/leancop21/NOTICE.md`,
+which must be updated alongside any further change.
 
 ## Release Checklist
 

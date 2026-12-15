@@ -1,5 +1,5 @@
 site_name: Connections
-site_description: Classical, intuitionistic, and modal connection-tableaux construction primitives for proof-search control.
+site_description: A connection-tableaux prover for classical first-order logic, built as a library.
 site_url: https://fredrrom.github.io/connections/
 repo_url: https://github.com/fredrrom/connections
 repo_name: fredrrom/connections
@@ -25,26 +25,18 @@ nav:
   - Guides:
     - Install: guides/install.md
     - Prove a problem: guides/prove-a-problem.md
-    - Write an agent: guides/write-an-agent.md
     - Development: guides/development.md
   - Design:
     - Architecture: design/architecture.md
-    - Language: design/language.md
-    - Constraints: design/constraints.md
-    - Dynamics: design/dynamics.md
-    - Running: design/running.md
   - Packages:
     - pycop: packages/pycop.md
-    - imitation: packages/imitation.md
   - Changelog: changelog.md
   - API reference:
     - Overview: reference/index.md
     - syntax: reference/syntax.md
     - problem: reference/problem.md
-    - constraints: reference/constraints.md
-    - environment: reference/environment.md
-    - agent: reference/agent.md
-    - interaction: reference/interaction.md
+    - dynamics: reference/dynamics.md
+    - prover: reference/prover.md
 
 plugins:
   - search

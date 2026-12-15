@@ -4,7 +4,7 @@
 [![docs](https://github.com/fredrrom/connections/actions/workflows/pages.yml/badge.svg?branch=main)](https://fredrrom.github.io/connections/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/fredrrom/connections/blob/main/LICENSE)
 
-Primitives for building agentic provers based on connection tableaux, in classical, intuitionistic, and modal first-order logic, and experiments based on them. 
+A prover for clausal connection tableaux in classical first-order logic, built as a library, and the comparisons with leanCoP 2.1 that check it.
 
 Design notes, guides, and the API reference are in the [docs](https://fredrrom.github.io/connections/).
 
@@ -15,8 +15,8 @@ With [uv](https://docs.astral.sh/uv/) installed:
 ```bash
 git clone https://github.com/fredrrom/connections
 cd connections
-uv run --package pycop pycop examples/socrates.p
-# Theorem
+uv run --package pycop pycop prove examples/socrates.p
+# % SZS status Theorem for socrates.p
 ```
 
 ## Start here
@@ -24,8 +24,6 @@ uv run --package pycop pycop examples/socrates.p
 | Goal | Guide |
 |---|---|
 | Prove a problem | [CLI and Python entry points](docs/src/guides/prove-a-problem.md) |
-| Build a search agent | [Write an agent](docs/src/guides/write-an-agent.md) |
-| Reproduce the learning experiments | [Imitation package](packages/imitation/README.md) |
 | Understand the system | [Architecture](docs/src/design/architecture.md) |
 | Contribute | [Development guide](docs/src/guides/development.md) |
 
@@ -33,14 +31,12 @@ uv run --package pycop pycop examples/socrates.p
 
 | Component | Purpose |
 |---|---|
-| [`connections`](src/connections/) | States, actions, dynamics, constraints, parsing, and clausification for connection-tableau construction. |
-| [`pycop`](packages/pycop/) | A native Python prover whose inference-step ordering is checked for trace equality against the bundled [leanCoP 2.1](https://www.leancop.de), [ileanCoP 1.2](https://www.leancop.de/ileancop/), and [MleanCoP 1.3](https://www.leancop.de/mleancop/) reference provers. |
-| [`imitation`](packages/imitation/) | GNN-based imitation-learning agents and the experiments built on `connections`. |
+| [`connections`](src/connections/) | The parts of the prover: TPTP parsing and clausification (`problem`), the transition systems on a tableau (`dynamics`), policies, the run and its replay (`prover`), the SZS status (`szs`). |
+| [`pycop`](packages/pycop/) | The `pycop` command, the configuration of a run, and the comparisons with the bundled [leanCoP 2.1](https://www.leancop.de): its matrices and its search, step for step. |
 
 ## Install the core library
 
-If you want to build on the prover primitives without installing `pycop` or
-the learning package:
+If you want to build on the library without installing `pycop`:
 
 ```bash
 pip install git+https://github.com/fredrrom/connections.git
@@ -55,9 +51,8 @@ This repo is the code home of the following papers:
 
 - *Imitation Learning for Connection-Tableau Construction*
   (Rømming et al.; [arXiv:2608.26009](https://arxiv.org/abs/2608.26009), 2026).
-  The transition system and agents are the [`connections`](src/connections/)
-  library; the graph neural network, critic, trainer, and experiments are
-  [`imitation`](packages/imitation/).
+  Its code (the `imitation` package and the agents it uses) is on the
+  `main` branch.
 - *Connections: Markov Decision Processes for Classical, Intuitionistic and
   Modal Connection Calculi*
   (Rømming, Otten, Holden; [AReCCa 2023](https://ceur-ws.org/Vol-3613/)).
@@ -100,10 +95,9 @@ For the library and its calculi:
 
 This project is licensed under GNU GPL v3 or later. See [`LICENSE`](LICENSE).
 
-The parity harness bundles leanCoP 2.1, ileanCoP 1.2 and MleanCoP 1.3 by
-Jens Otten (<https://www.leancop.de>), all under the GNU General Public
-License, as correctness oracles. They are not part of the `connections` or
-`pycop` API. Four of those files carry local parity instrumentation and are
-marked as modified. See
-[`packages/pycop/reference/NOTICE.md`](packages/pycop/reference/NOTICE.md)
-for the list of changes.
+The parity comparisons bundle leanCoP 2.1 by Jens Otten
+(<https://www.leancop.de>), under the GNU General Public License, as their
+reference. It is not part of the `connections` or `pycop` API. One file
+carries local parity instrumentation and is marked as modified. See
+[`packages/pycop/leancop21/NOTICE.md`](packages/pycop/leancop21/NOTICE.md)
+for the changes.

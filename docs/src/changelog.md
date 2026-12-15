@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased (rewrite branch)
+
+Rebuilt around the parts of the prover; `main` keeps the previous code.
+
+### Changed
+
+- The library is `syntax`, `problem` (TPTP, clausification, the matrix,
+  cnf, corpora), `dynamics` (labels, bindings, regularity, settings,
+  `Tableau` for the symmetric closure of the calculus, `DfsTableau` for
+  depth-first search as marks on the tableau), `policies`, `prover` (`run`,
+  `replay`, `Search`) and `szs`.
+- A state offers `actions()` and `apply(label)`; a policy is a callable from
+  a state and its actions to one of them; a search is recorded as its
+  labels.
+- An exhausted search says the problem has no proof only with a warrant (a
+  complete fragment, searched systematically); otherwise `GaveUp`.
+- `pycop` is the `pycop` command (`prove`, `parity matrices`, `parity
+  traces`), its configuration (`pycop.config`), and the parity with leanCoP
+  2.1 (`pycop.parity`), whose sources moved to `packages/pycop/leancop21/`.
+- Python 3.11 or later.
+
+### Removed
+
+- The agent, environment, interaction and constraints packages of the
+  library; the `imitation`, `goal_conditioned` and `scorer` packages;
+  intuitionistic and modal parity (iLeanCoP, MLeanCoP, prefix unification);
+  pycop's strategy schedules and corpus runner.
+
 ## 0.1.0 - Unreleased
 
 Initial prover-loop release.

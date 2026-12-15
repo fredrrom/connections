@@ -1,55 +1,35 @@
 # Connections
 
-A library of primitives for clausal connection tableaux, and the provers and
-learning code built on it.
+A prover for clausal connection tableaux in classical first-order logic,
+built as a library, and the comparisons with leanCoP 2.1 that check it.
 
-Connection-tableau construction is a transition system. A matrix *M* induces
-
-    P(M) = (S, A, s0, T, S✓)
-
-whose states are annotated partial tableaux, whose actions are tableau edits,
-and whose accepting states are the closed tableaux. A proof procedure is a
-policy acting in that system. leanCoP's depth-first search, restricted
-backtracking, Monte-Carlo planning and a learned scorer differ only in what the
-policy remembers and how it chooses -- not in the system they act in.
-
-That is the whole design. `connections` provides the system; everything else
-here provides policies.
+A prover here is a transition system lifted from the connection calculus,
+with a policy that chooses among its steps. The base system has the
+symmetric closure of the calculus as its transition relation: a state is a
+tableau, and a step is an inference (start, extension, reduction,
+factorization) or the undo of one. Depth-first search is the same tableau
+with marks: what was tried at each goal, what a cut took away, the bound of
+iterative deepening. A policy maps a state and the steps it offers to one of
+them. A search is the sequence of steps it took, from which every state can
+be rebuilt.
 
 ## Start here
 
 | | |
 |---|---|
 | [Install](guides/install.md) | the workspace, or just the library |
-| [Prove a problem](guides/prove-a-problem.md) | the CLI and the Python entry points |
-| [Write an agent](guides/write-an-agent.md) | one function, and what it may assume |
-
-## The design notes
-
-The notes are where boundaries are settled and argued. They describe the target,
-which the code does not yet match everywhere.
-
-| | |
-|---|---|
-| [Architecture](design/architecture.md) | the map: what is in the library, what is a package |
-| [Language](design/language.md) | source file to matrix |
-| [Constraints](design/constraints.md) | what makes a connection admissible |
-| [Dynamics](design/dynamics.md) | states, actions, transitions, undo |
-| [Running](design/running.md) | rollout, strategy, schedule, run, limits, SZS |
+| [Prove a problem](guides/prove-a-problem.md) | the command and the Python entry points |
+| [Architecture](design/architecture.md) | the parts of the prover and where each lives |
+| [Development](guides/development.md) | the checks, the layout, the docs |
 
 ## Packages
 
 | | |
 |---|---|
-| [pycop](packages/pycop.md) | leanCoP-equivalent prover, parity harness, CLI |
-| [imitation](packages/imitation.md) | learning agent: critic, graph model, trainer, measures |
+| [pycop](packages/pycop.md) | the prover's command, its configuration, parity with leanCoP 2.1 |
 
 ## Scope
 
-Classical, intuitionistic and modal connection tableaux. Native TPTP parsing and
-matrix construction, with no implicit reading of corpus environment variables.
-Symbolic policies checked for parity against the leanCoP family.
-
-`connections` handles one problem at a time and ships no runner: nothing in it
-starts a process, manages a pool, or writes a file. That is where CASC draws the
-line too, and it leaves how to spend a machine to whoever owns the machine.
+Classical first-order logic; TPTP FOF and CNF input, clausified as leanCoP
+does. The library handles one problem at a time and starts no processes;
+running over a corpus is the packages' business.
